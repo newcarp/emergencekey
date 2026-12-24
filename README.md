@@ -38,11 +38,18 @@ The top bar also lets you show or hide the pieces you actually need:
 - **Media keys** — play, pause, skip, rewind, fast forward, volume, and mute.
 - **F keys** — Esc and F1–F12.
 
+**Remote** — the remote-control button next to the gear swaps the whole screen for a TV-style remote, handy for an HTPC or media PC. It has a big D-pad with OK (Enter), Back / Home / Menu / Info, Play/Pause, Stop, Previous / Next, Rewind / Fast forward, and volume. Hold an arrow or volume button to repeat it. On Android the phone gives a short buzz on each press. Tap the keyboard icon in the same spot to go back to the trackpad and keys. The page remembers which view you were in, so a phone kept by the TV opens straight into the remote. The first time you open it, it offers to turn on **Keep screen on**.
+
 ## Settings
 
 Open the gear in the top-left.
 
 - **Mouse speed** — how fast the trackpad moves the pointer (0.25×–4×).
+- **Remote** — which keys the remote's Back, Home, Menu and Info buttons send. The small label under each button shows its current key.
+  - **PC (generic):** Back = Esc, Home = Windows / Super key, Menu = Menu key (right-click menu). No Info button.
+  - **Kodi:** Kodi's default keyboard map. Back = Backspace, Home = Esc (previous menu), Menu = C (context menu), Info = I.
+  - **Custom:** pick the key for each button, including combos like Alt + ← for browser back. Set a button to "Nothing" to hide it.
+  - **Vibrate on press** (phones that support it) can be turned off here.
 - **PIN** — set, change, or clear the PIN on the connected EmergenceKey. **Forget saved PIN** only drops the code this browser stored; it does not remove the PIN from the dongle.
 - **Auto-reconnect** — after the screen locks or the Bluetooth link drops, reconnect to the last EmergenceKey. It does not run when you first open the page, and it stops if the EmergenceKey is off.
 - **Keep screen on** — on phones that support it, stops the screen from sleeping while connected so the Bluetooth link stays up. Uses more battery. You can still lock with the power button.

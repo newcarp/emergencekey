@@ -696,6 +696,210 @@
       textarea { min-height: 56px; height: auto; }
       .btn { min-height: 44px; }
     }
+
+    /* ---- remote control mode ---- */
+    body.remote-mode #padWrap,
+    body.remote-mode #kb,
+    body.remote-mode .bar-btns { display: none !important; }
+    .remote[hidden], .remote-tip[hidden], .rkey[hidden], .rrow[hidden],
+    .remote-custom[hidden], .set-row[hidden], #remoteVibeWrap[hidden] { display: none !important; }
+    .remote {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .remote-tip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      padding: 8px 10px;
+      border: 1px solid #2a4a6a;
+      border-radius: 8px;
+      background: #121c28;
+      font-size: 13px;
+      line-height: 1.35;
+      flex-shrink: 0;
+      touch-action: manipulation;
+    }
+    .remote-tip > span { flex: 1 1 200px; }
+    .remote-tip-btns { display: flex; gap: 6px; }
+    .remote-tip .btn { min-height: 34px; padding: 0 12px; font-size: 13px; }
+    .remote-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      max-width: 980px;
+      margin-inline: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .remote-nav {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .remote-media {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rrow { display: flex; gap: 8px; }
+    .rrow > .rkey { flex: 1 1 0; min-width: 0; }
+    .rkey {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 56px;
+      padding: 6px 4px;
+      border: 1.5px solid #5a6a82;
+      border-radius: 12px;
+      background: var(--panel-2);
+      font-weight: 700;
+      font-size: 14px;
+      line-height: 1.1;
+      -webkit-appearance: none;
+      appearance: none;
+      touch-action: none;
+      transition:
+        background .18s ease,
+        color .18s ease,
+        border-color .18s ease,
+        box-shadow .18s ease;
+    }
+    .rkey svg { display: block; width: 24px; height: 24px; fill: currentColor; flex-shrink: 0; }
+    .rk-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .rkey.pressed {
+      transition-duration: 0s;
+      background: var(--accent);
+      color: #04140c;
+      border-color: var(--accent);
+      box-shadow: 0 0 14px 2px rgba(61, 255, 168, .65);
+    }
+    .rkey.pressed .rk-sub { color: #04140c; }
+    .rkey:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    .rkey.play { color: var(--accent); border-color: var(--accent-dim); flex-grow: 1.6; }
+    .rkey.play svg { width: 30px; height: 30px; }
+    .rkey.play.pressed { color: #04140c; border-color: var(--accent); }
+    .rkey.play .rk-sub { color: var(--text); }
+    .transport .rkey { min-height: 64px; }
+    .dpad-box {
+      flex: 1 1 auto;
+      min-height: 120px;
+      container-type: size;
+      display: grid;
+      place-items: center;
+    }
+    .dpad {
+      position: relative;
+      width: min(100cqw, 100cqh, 460px);
+      aspect-ratio: 1;
+      display: grid;
+      grid-template-columns: 1fr 1.2fr 1fr;
+      grid-template-rows: 1fr 1.2fr 1fr;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 1.5px solid #5a6a82;
+      background: radial-gradient(circle at 50% 40%, #1f2836 0%, #121820 72%);
+    }
+    .dpad .rkey {
+      min-height: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    .dpad .rkey svg { width: clamp(20px, 10cqmin, 48px); height: auto; aspect-ratio: 1; }
+    .dpad .rkey.pressed { background: var(--accent); }
+    .dpad .up    { grid-area: 1 / 1 / 2 / 4; justify-content: flex-start; padding-top: 6%; }
+    .dpad .down  { grid-area: 3 / 1 / 4 / 4; justify-content: flex-end; padding-bottom: 6%; }
+    .dpad .left  { grid-area: 2 / 1 / 3 / 2; align-items: flex-start; padding-left: 8%; }
+    .dpad .right { grid-area: 2 / 3 / 3 / 4; align-items: flex-end; padding-right: 8%; }
+    .dpad .down svg  { transform: rotate(180deg); }
+    .dpad .left svg  { transform: rotate(-90deg); }
+    .dpad .right svg { transform: rotate(90deg); }
+    .dpad .rkey.ok {
+      grid-area: 2 / 2 / 3 / 3;
+      margin: 4%;
+      border-radius: 50%;
+      border: 1.5px solid #5a6a82;
+      background: var(--panel-2);
+      font-size: clamp(16px, 6cqmin, 26px);
+      letter-spacing: .06em;
+      z-index: 1;
+    }
+    .dpad .rkey.ok.pressed { background: var(--accent); border-color: var(--accent); }
+    @media (max-height: 720px) {
+      .remote, .remote-body, .remote-nav { gap: 8px; }
+      .remote { padding: 8px; }
+      .rkey { min-height: 46px; padding: 4px; gap: 2px; }
+      .rkey svg { width: 20px; height: 20px; }
+      .transport .rkey { min-height: 52px; }
+      .rkey.play svg { width: 26px; height: 26px; }
+      #remoteSys .rk-sub { display: none; }
+    }
+    @media (min-aspect-ratio: 5/4) and (min-width: 640px) {
+      .remote-body { flex-direction: row; gap: 16px; }
+      .remote-nav { flex: 1 1 55%; }
+      .remote-media { flex: 1 1 45%; justify-content: center; gap: 10px; }
+      .remote-media .rkey { min-height: 76px; }
+    }
+    .set-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 44px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .set-row select {
+      min-height: 40px;
+      max-width: 60%;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel-2);
+      color: var(--text);
+      color-scheme: dark;
+      font: inherit;
+      font-size: 14px;
+    }
+    .remote-custom {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-left: 12px;
+      border-left: 2px solid var(--border);
+    }
+    .remote-custom .set-row { min-height: 40px; font-size: 14px; color: var(--muted); }
+    #btnRemote .ico-off,
+    body.remote-mode #btnRemote .ico-on { display: none; }
+    body.remote-mode #btnRemote .ico-off { display: block; }
   </style>
 </head>
 <body>
@@ -706,6 +910,14 @@
       <button type="button" class="btn icon" id="btnSettings" aria-label="Settings" aria-expanded="false" title="Settings">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
           <path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.15 7.15 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.55-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.81 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.93 14.1a.5.5 0 0 0-.12.64l1.92 3.32c.13.23.4.32.64.22l2.39-.96c.5.39 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.8c.24 0 .44-.18.49-.42l.36-2.54c.59-.24 1.13-.55 1.63-.94l2.39.96c.24.1.51 0 .64-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/>
+        </svg>
+      </button>
+      <button type="button" class="btn icon" id="btnRemote" aria-label="Remote control" aria-pressed="false" title="Remote control">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" class="ico-on">
+          <path fill="currentColor" fill-rule="evenodd" d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h8V4H8zm4 1.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM9.5 13H11v1.5H9.5zm3.5 0h1.5v1.5H13zm-3.5 3H11v1.5H9.5zm3.5 0h1.5v1.5H13z"/>
+        </svg>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" class="ico-off">
+          <path fill="currentColor" fill-rule="evenodd" d="M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm1 2v8h16V8H4zm1 1h2v2H5zm3 0h2v2H8zm3 0h2v2h-2zm3 0h2v2h-2zm3 0h2v2h-2zM5 12h2v2H5zm3 0h8v2H8zm9 0h2v2h-2z"/>
         </svg>
       </button>
       <button type="button" class="status" id="btnConn" title="Tap to pick an EmergenceKey. Hold / right-click to scan all.">
@@ -857,6 +1069,97 @@
     </div>
   </div>
 
+  <div class="remote" id="remote" hidden>
+    <div class="remote-tip" id="remoteTip" hidden>
+      <span>Turn on <b>Keep screen on</b> so the phone does not sleep and drop the link while you use the remote.</span>
+      <div class="remote-tip-btns">
+        <button type="button" class="btn primary" id="remoteTipOn">Turn on</button>
+        <button type="button" class="btn" id="remoteTipNo">Not now</button>
+      </div>
+    </div>
+    <div class="remote-body">
+      <div class="remote-nav">
+        <div class="rrow" id="remoteSys">
+          <button type="button" class="rkey" data-rslot="back" aria-label="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>
+            <span>Back</span><span class="rk-sub"></span>
+          </button>
+          <button type="button" class="rkey" data-rslot="home" aria-label="Home">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+            <span>Home</span><span class="rk-sub"></span>
+          </button>
+          <button type="button" class="rkey" data-rslot="menu" aria-label="Menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+            <span>Menu</span><span class="rk-sub"></span>
+          </button>
+          <button type="button" class="rkey" data-rslot="info" aria-label="Info">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm-1 3h2v2h-2zm0 4h2v6h-2z"/></svg>
+            <span>Info</span><span class="rk-sub"></span>
+          </button>
+        </div>
+        <div class="dpad-box">
+          <div class="dpad">
+            <button type="button" class="rkey up" data-rkey="0x52" data-repeat aria-label="Up">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg>
+            </button>
+            <button type="button" class="rkey left" data-rkey="0x50" data-repeat aria-label="Left">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg>
+            </button>
+            <button type="button" class="rkey ok" data-rkey="0x28" aria-label="OK (Enter)">OK</button>
+            <button type="button" class="rkey right" data-rkey="0x4F" data-repeat aria-label="Right">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg>
+            </button>
+            <button type="button" class="rkey down" data-rkey="0x51" data-repeat aria-label="Down">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="remote-media">
+        <div class="rrow transport">
+          <button type="button" class="rkey" data-rmedia="0x03" aria-label="Previous">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zm3.5 7L19 19V5z"/></svg>
+            <span class="rk-sub">Prev</span>
+          </button>
+          <button type="button" class="rkey" data-rmedia="0x09" data-repeat aria-label="Rewind">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6v12l-8.5-6zm10 0v12l-8.5-6z"/></svg>
+            <span class="rk-sub">Rew</span>
+          </button>
+          <button type="button" class="rkey play" data-rmedia="0x01" aria-label="Play / Pause">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5v14l9-7zm12 0h2.5v14H14zm5 0h2.5v14H19z"/></svg>
+            <span class="rk-sub">Play / Pause</span>
+          </button>
+          <button type="button" class="rkey" data-rmedia="0x08" data-repeat aria-label="Fast forward">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6v12l8.5-6zM3 6v12l8.5-6z"/></svg>
+            <span class="rk-sub">FF</span>
+          </button>
+          <button type="button" class="rkey" data-rmedia="0x02" aria-label="Next">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zm-1.5 7L5 5v14z"/></svg>
+            <span class="rk-sub">Next</span>
+          </button>
+        </div>
+        <div class="rrow">
+          <button type="button" class="rkey" data-rmedia="0x04" aria-label="Stop">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>
+            <span class="rk-sub">Stop</span>
+          </button>
+          <button type="button" class="rkey" data-rmedia="0x06" data-repeat aria-label="Volume down">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm12 2h6v2h-6z"/></svg>
+            <span class="rk-sub">Vol −</span>
+          </button>
+          <button type="button" class="rkey" data-rmedia="0x07" aria-label="Mute">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm12.5.5 1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.4-2.1 2.1 2.1 2.1-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z"/></svg>
+            <span class="rk-sub">Mute</span>
+          </button>
+          <button type="button" class="rkey" data-rmedia="0x05" data-repeat aria-label="Volume up">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm14-1h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg>
+            <span class="rk-sub">Vol +</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="pin-overlay" id="pinOverlay">
     <div class="pin-card" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
       <div class="pin-title" id="pinTitle">PIN</div>
@@ -888,6 +1191,23 @@
           <input type="range" id="sens" min="0.25" max="4" step="0.05" value="1">
           <span id="sensVal">1.00×</span>
         </div>
+      </section>
+      <section class="set-block">
+        <h3>Remote</h3>
+        <label class="set-row" for="remotePreset">
+          <span>Buttons are set up for</span>
+          <select id="remotePreset">
+            <option value="pc">PC (generic)</option>
+            <option value="kodi">Kodi</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        <div class="remote-custom" id="remoteCustom" hidden></div>
+        <p class="set-hint" id="remotePresetHint"></p>
+        <label class="set-toggle" for="remoteVibe" id="remoteVibeWrap" hidden>
+          <span>Vibrate on press</span>
+          <input type="checkbox" id="remoteVibe" role="switch" checked>
+        </label>
       </section>
       <section class="set-block">
         <h3>PIN</h3>
@@ -945,6 +1265,10 @@
   const STORE_AUTO = 'emergencekey-auto-reconnect';
   const STORE_AWAKE = 'emergencekey-keep-awake';
   const STORE_STICKS = 'emergencekey-sticks';
+  const STORE_REMOTE = 'emergencekey-remote-mode';
+  const STORE_REMOTE_KEYS = 'emergencekey-remote-keys';
+  const STORE_REMOTE_VIBE = 'emergencekey-remote-vibrate';
+  const STORE_REMOTE_TIP = 'emergencekey-remote-awake-tip';
   const AUTO_MAX = 4;
   const AUTO_BACKOFF_MS = [400, 1500, 4000, 10000];
   const PIN_UNLOCK = 0x30, PIN_SET = 0x31, PIN_CLEAR = 0x32;
@@ -1709,6 +2033,7 @@
     syncSettingsPin();
     syncAutoToggle();
     syncAwakeToggle();
+    syncRemoteSettings();
     refreshStickList();
     setOverlay.classList.add('show');
     btnSettings.classList.add('on');
@@ -2972,6 +3297,247 @@
     btnCapture.addEventListener('click', enterCapture);
   }
 
+  /* ---- remote control mode ---- */
+  // Back / Home / Menu / Info send plain keyboard keys, picked per target app.
+  // Arrows + OK are keyboard keys; transport + volume use the existing media actions.
+  const RK_OPTS = [
+    { id: 'none', label: 'Nothing (hide button)', short: '', mod: 0, hid: 0 },
+    { id: 'esc', label: 'Esc', short: 'Esc', mod: 0, hid: 0x29 },
+    { id: 'bksp', label: 'Backspace', short: 'Backspace', mod: 0, hid: 0x2A },
+    { id: 'enter', label: 'Enter', short: 'Enter', mod: 0, hid: 0x28 },
+    { id: 'space', label: 'Space', short: 'Space', mod: 0, hid: 0x2C },
+    { id: 'tab', label: 'Tab', short: 'Tab', mod: 0, hid: 0x2B },
+    { id: 'win', label: 'Windows / Super key', short: 'Win key', mod: 0, hid: 0xE3 },
+    { id: 'menukey', label: 'Menu key (right-click menu)', short: 'Menu key', mod: 0, hid: 0x65 },
+    { id: 'homekey', label: 'Home', short: 'Home key', mod: 0, hid: 0x4A },
+    { id: 'end', label: 'End', short: 'End', mod: 0, hid: 0x4D },
+    { id: 'altleft', label: 'Alt + ← (browser back)', short: 'Alt+←', mod: 4, hid: 0x50 },
+    { id: 'altenter', label: 'Alt + Enter', short: 'Alt+Enter', mod: 4, hid: 0x28 },
+    { id: 'shiftf10', label: 'Shift + F10 (context menu)', short: 'Shift+F10', mod: 2, hid: 0x43 },
+  ];
+  for (let i = 1; i <= 12; i++) {
+    RK_OPTS.push({ id: 'f' + i, label: 'F' + i, short: 'F' + i, mod: 0, hid: 0x39 + i });
+  }
+  for (let i = 0; i < 26; i++) {
+    const ch = String.fromCharCode(65 + i);
+    RK_OPTS.push({ id: 'k' + ch.toLowerCase(), label: ch, short: ch, mod: 0, hid: 0x04 + i });
+  }
+  const RK_BY_ID = Object.fromEntries(RK_OPTS.map((o) => [o.id, o]));
+  const RK_SLOTS = [['back', 'Back'], ['home', 'Home'], ['menu', 'Menu'], ['info', 'Info']];
+  const RK_PRESETS = {
+    pc: {
+      map: { back: 'esc', home: 'win', menu: 'menukey', info: 'none' },
+      hint: 'Works with most PC media apps and players. Check the small label under each button for the key it sends.',
+    },
+    kodi: {
+      map: { back: 'bksp', home: 'esc', menu: 'kc', info: 'ki' },
+      hint: 'Kodi’s default keyboard map: Backspace goes back, Esc returns to the previous menu, C opens the context menu, I shows info.',
+    },
+    custom: { map: null, hint: 'Pick the key each button sends. Set a button to “Nothing” to hide it.' },
+  };
+  const RK_DELAY_MS = 380, RK_RATE_MS = 110;
+  const RMEDIA_DELAY_MS = 300;
+  const remoteEl = $('remote'), btnRemote = $('btnRemote');
+  const remoteTip = $('remoteTip'), remoteSys = $('remoteSys');
+  const remotePreset = $('remotePreset'), remoteCustom = $('remoteCustom');
+  const remotePresetHint = $('remotePresetHint');
+  const remoteVibe = $('remoteVibe'), remoteVibeWrap = $('remoteVibeWrap');
+  // Desktop Chrome exposes vibrate() but it does nothing there.
+  const canVibrate = typeof navigator.vibrate === 'function' && matchMedia('(pointer: coarse)').matches;
+  const remoteStops = new Set();
+  let remoteOn = false;
+
+  function loadRemoteCfg() {
+    const cfg = { preset: 'pc', custom: { ...RK_PRESETS.pc.map } };
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORE_REMOTE_KEYS) || 'null');
+      if (raw && RK_PRESETS[raw.preset]) cfg.preset = raw.preset;
+      if (raw && raw.custom) {
+        for (const [slot] of RK_SLOTS) {
+          if (RK_BY_ID[raw.custom[slot]]) cfg.custom[slot] = raw.custom[slot];
+        }
+      }
+    } catch (_) {}
+    return cfg;
+  }
+  let remoteCfg = loadRemoteCfg();
+  function saveRemoteCfg() {
+    try { localStorage.setItem(STORE_REMOTE_KEYS, JSON.stringify(remoteCfg)); } catch (_) {}
+  }
+  function remoteMap() {
+    return remoteCfg.preset === 'custom' ? remoteCfg.custom : RK_PRESETS[remoteCfg.preset].map;
+  }
+  function paintRemoteSlots() {
+    const map = remoteMap();
+    let shown = 0;
+    remoteSys.querySelectorAll('[data-rslot]').forEach((btn) => {
+      const opt = RK_BY_ID[map[btn.dataset.rslot]];
+      const on = !!(opt && opt.hid);
+      btn.hidden = !on;
+      if (on) shown++;
+      btn.querySelector('.rk-sub').textContent = on ? opt.short : '';
+      const name = btn.querySelector('span').textContent;
+      btn.title = on ? `${name} (sends ${opt.label})` : name;
+    });
+    remoteSys.hidden = shown === 0;
+  }
+  function vibeEnabled() {
+    try { return localStorage.getItem(STORE_REMOTE_VIBE) !== '0'; } catch (_) { return true; }
+  }
+  function buzz() {
+    if (canVibrate && vibeEnabled()) {
+      try { navigator.vibrate(12); } catch (_) {}
+    }
+  }
+  function syncRemoteSettings() {
+    remotePreset.value = remoteCfg.preset;
+    remotePresetHint.textContent = RK_PRESETS[remoteCfg.preset].hint;
+    remoteCustom.hidden = remoteCfg.preset !== 'custom';
+    remoteCustom.querySelectorAll('select').forEach((sel) => {
+      sel.value = remoteCfg.custom[sel.dataset.rslot];
+    });
+    remoteVibeWrap.hidden = !canVibrate;
+    remoteVibe.checked = vibeEnabled();
+    remoteVibe.setAttribute('aria-checked', remoteVibe.checked ? 'true' : 'false');
+  }
+  for (const [slot, name] of RK_SLOTS) {
+    const row = document.createElement('label');
+    row.className = 'set-row';
+    const span = document.createElement('span');
+    span.textContent = name;
+    const sel = document.createElement('select');
+    sel.dataset.rslot = slot;
+    sel.setAttribute('aria-label', name + ' button sends');
+    for (const o of RK_OPTS) sel.add(new Option(o.label, o.id));
+    sel.addEventListener('change', () => {
+      remoteCfg.custom[slot] = sel.value;
+      saveRemoteCfg();
+      paintRemoteSlots();
+    });
+    row.append(span, sel);
+    remoteCustom.append(row);
+  }
+  remotePreset.addEventListener('change', () => {
+    const next = remotePreset.value;
+    if (!RK_PRESETS[next]) return;
+    // Entering Custom from a preset starts from what that preset was sending.
+    if (next === 'custom' && remoteCfg.preset !== 'custom') {
+      remoteCfg.custom = { ...RK_PRESETS[remoteCfg.preset].map };
+    }
+    remoteCfg.preset = next;
+    saveRemoteCfg();
+    syncRemoteSettings();
+    paintRemoteSlots();
+  });
+  remoteVibe.addEventListener('change', () => {
+    try { localStorage.setItem(STORE_REMOTE_VIBE, remoteVibe.checked ? '1' : '0'); } catch (_) {}
+    remoteVibe.setAttribute('aria-checked', remoteVibe.checked ? 'true' : 'false');
+  });
+
+  function stopRemoteRepeats() {
+    remoteStops.forEach((stop) => stop());
+  }
+  function wireRemoteKey(btn, fire, delay, rate) {
+    const repeat = btn.hasAttribute('data-repeat');
+    let wait = 0, tick = 0, held = false, fade = 0;
+    const stop = () => {
+      if (wait) { clearTimeout(wait); wait = 0; }
+      if (tick) { clearInterval(tick); tick = 0; }
+      if (!held) return;
+      held = false;
+      clearTimeout(fade);
+      fade = setTimeout(() => btn.classList.remove('pressed'), 120);
+    };
+    const start = () => {
+      stop();
+      held = true;
+      clearTimeout(fade);
+      btn.classList.add('pressed');
+      buzz();
+      fire();
+      if (repeat) {
+        wait = setTimeout(() => {
+          wait = 0;
+          tick = setInterval(fire, rate);
+        }, delay);
+      }
+    };
+    remoteStops.add(stop);
+    // touchstart + preventDefault: instant response, no ghost click, no zoom/scroll.
+    btn.addEventListener('touchstart', (e) => { e.preventDefault(); start(); }, { passive: false });
+    btn.addEventListener('touchend', stop, { passive: true });
+    btn.addEventListener('touchcancel', stop, { passive: true });
+    btn.addEventListener('mousedown', (e) => { if (e.button === 0) start(); });
+    btn.addEventListener('mouseup', stop);
+    btn.addEventListener('mouseleave', stop);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Keyboard activation (Enter / Space on a focused button) arrives as a click with detail 0.
+    btn.addEventListener('click', (e) => {
+      if (e.detail !== 0) return;
+      fire();
+      flashKey(btn);
+    });
+  }
+  function sendRemoteKey(mod, hid) {
+    if (hid) send(0x01, mod, hid);
+  }
+  remoteEl.querySelectorAll('[data-rkey]').forEach((btn) => {
+    const hid = Number(btn.dataset.rkey);
+    wireRemoteKey(btn, () => sendRemoteKey(0, hid), RK_DELAY_MS, RK_RATE_MS);
+  });
+  remoteEl.querySelectorAll('[data-rslot]').forEach((btn) => {
+    wireRemoteKey(btn, () => {
+      const opt = RK_BY_ID[remoteMap()[btn.dataset.rslot]];
+      if (opt) sendRemoteKey(opt.mod, opt.hid);
+    }, RK_DELAY_MS, RK_RATE_MS);
+  });
+  remoteEl.querySelectorAll('[data-rmedia]').forEach((btn) => {
+    const action = Number(btn.dataset.rmedia);
+    wireRemoteKey(btn, () => sendMedia(action), RMEDIA_DELAY_MS, MEDIA_REPEAT_MS);
+  });
+
+  function tipDismissed() {
+    try { return localStorage.getItem(STORE_REMOTE_TIP) === '1'; } catch (_) { return false; }
+  }
+  function dismissTip() {
+    try { localStorage.setItem(STORE_REMOTE_TIP, '1'); } catch (_) {}
+    remoteTip.hidden = true;
+  }
+  function syncRemoteTip() {
+    remoteTip.hidden = !(remoteOn && canWakeLock() && !awakeEnabled() && !tipDismissed());
+  }
+  $('remoteTipOn').addEventListener('click', () => {
+    saveAwakeEnabled(true);
+    syncAwakeToggle();
+    syncWakeLock();
+    dismissTip();
+  });
+  $('remoteTipNo').addEventListener('click', dismissTip);
+  keepAwake.addEventListener('change', syncRemoteTip);
+
+  function setRemoteMode(on, persist) {
+    remoteOn = !!on;
+    if (remoteOn && capturing) exitCapture();
+    stopRemoteRepeats();
+    document.body.classList.toggle('remote-mode', remoteOn);
+    remoteEl.hidden = !remoteOn;
+    btnRemote.classList.toggle('on', remoteOn);
+    btnRemote.setAttribute('aria-pressed', remoteOn ? 'true' : 'false');
+    const label = remoteOn ? 'Back to keyboard & trackpad' : 'Remote control';
+    btnRemote.title = label;
+    btnRemote.setAttribute('aria-label', label);
+    syncRemoteTip();
+    if (persist) {
+      try { localStorage.setItem(STORE_REMOTE, remoteOn ? '1' : '0'); } catch (_) {}
+    }
+  }
+  btnRemote.addEventListener('click', () => setRemoteMode(!remoteOn, true));
+  window.addEventListener('blur', stopRemoteRepeats);
+  paintRemoteSlots();
+  try {
+    if (localStorage.getItem(STORE_REMOTE) === '1') setRemoteMode(true, false);
+  } catch (_) {}
+
   /* ---- boot ---- */
   function showBleHelp() {
     unsupported.classList.add('show');
@@ -3006,7 +3572,10 @@
   if (ios) refreshReconnect();
   document.addEventListener('visibilitychange', () => {
     if (pageVisible()) onPageAwake();
-    else releaseWakeLock();
+    else {
+      stopRemoteRepeats();
+      releaseWakeLock();
+    }
   });
   window.addEventListener('pageshow', onPageAwake);
 })();
