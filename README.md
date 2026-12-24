@@ -14,7 +14,7 @@ Or host it yourself with a machine with a Bluetooth adapter that can run Python 
 
 - A browser with Web Bluetooth is required:
   - **Android / desktop:** Chrome or Edge
-  - **iPhone / iPad:** Safari with [Beacio](https://beacio.com) enabled
+  - **iPhone / iPad:** Safari with [Beacio](https://beacio.com) enabled. On these devices only, the page loads Beacio's script from beacio.com.
 
 Firefox has no Web Bluetooth, so EmergenceKey will not function with it.
 
@@ -29,12 +29,12 @@ After a PIN is stored, connecting in the future unlocks automatically and the br
 
 ## Features
 
-**Capture** (desktop Chrome/Edge) is the closest thing to plugging in a real keyboard and mouse. Hit **Capture** and the trackpad goes fullscreen, locks the pointer, and every key and mouse movement on this machine is sent to the target similar to a VM console. Press Esc to release. If the target itself needs Esc, use the on-screen Esc key before you capture, or after you release.
+**Capture** (desktop Chrome/Edge) is the closest thing to plugging in a real keyboard and mouse. Hit **Capture** and the trackpad goes fullscreen, locks the pointer, and your keys, clicks and mouse movement go to the target, similar to a VM console. Modifiers are sent live, so Ctrl-click, tapping the Windows key and the numpad all work, and you can hold a mouse button to drag. Press Esc to release. If the target itself needs Esc, use the on-screen Esc key before you capture, or after you release. Your OS or browser keeps some shortcuts for itself (Ctrl+Alt+Del, and often Alt+Tab or the Windows key), and those never reach the target.
 
 The top bar also lets you show or hide the pieces you actually need:
 
-- **Trackpad** — move, click, two-finger scroll / right-click, and double-tap-hold to drag. Mouse speed is in Settings.
-- **Keys** — on-screen QWERTY, modifiers, arrows, and a text box. Type or paste, then **Send**. Enter in that box sends the text and a Return on the target. Hold **Fn** with the arrows for Home / End / Page Up / Page Down.
+- **Trackpad** — move, click, two-finger scroll / right-click, and double-tap-hold to drag (tap, touch again and hold briefly, then move). Dragging, here and in Capture, needs the main firmware. Mouse speed is in Settings.
+- **Keys** — on-screen QWERTY, modifiers, arrows, and a text box. Type or paste, then **Send**. Enter in that box sends the text and a Return on the target. Text is typed as if on a US keyboard, so symbols can come out wrong if the target uses another layout. Curly quotes and long dashes are converted to plain ones. Anything else it can't type (accents, emoji) stays in the box with a message. Tap or hold **Fn** with the arrows for Home / End / Page Up / Page Down.
 - **Media keys** — play, pause, skip, rewind, fast forward, volume, and mute.
 - **F keys** — Esc and F1–F12.
 
@@ -54,7 +54,7 @@ Open the gear in the top-left.
 - **Auto-reconnect** — after the screen locks or the Bluetooth link drops, reconnect to the last EmergenceKey. It does not run when you first open the page, and it stops if the EmergenceKey is off.
 - **Keep screen on** — on phones that support it, stops the screen from sleeping while connected so the Bluetooth link stays up. Uses more battery. You can still lock with the power button.
 - **Previous devices** — EmergenceKeys you have connected show up here. Tap one to connect, or **Forget** to remove it from the list (that also drops a saved PIN for it).
-- **Scan all devices** — same as holding / right-clicking **Connect**: pick from every nearby Bluetooth device instead of only named EmergenceKeys.
+- **Scan all devices** — same as right-clicking **Connect**, or holding it and letting go: pick from every nearby Bluetooth device instead of only EmergenceKeys. If you are connected, it disconnects first.
 
 ## Troubleshooting
 
@@ -63,7 +63,7 @@ If nothing happens after hitting Connect (or the light on the device stays yello
 - If a pairing prompt appears → tap through it once. After that, it reconnects silently.
 - If no prompt appears → pair EmergenceKey manually in your OS Bluetooth settings, then come back and hit **Connect** again.
 
-You should only have to go through the pairing step once. After that it should just work when you connect on the webpage.
+You should only have to go through the pairing step once. After that it should just work when you connect on the webpage. The exception: the EmergenceKey remembers three devices, so pairing a fourth pushes one out. If a device that used to work stops connecting, forget EmergenceKey in its Bluetooth settings and pair again.
 
 On Linux, tap **Disconnect** before you close the tab. Closing Chrome while still connected can leave the EmergenceKey attached; another device will not see it until you unplug or run `bluetoothctl disconnect`. Windows, Mac, iPhone, and Android drop the link on their own.
 
@@ -80,5 +80,7 @@ Then open the HTTPS URL in a Web Bluetooth browser and follow [Connecting](#conn
 **iPhone / iPad:** Safari will not click through a self-signed cert. Open the HTTP cert page printed by the server, install `emergencekey.cer`, then enable trust under **Settings → General → About → Certificate Trust Settings**. After that, open the HTTPS URL in Safari (with Beacio).
 
 **Android / desktop:** Chrome or Edge. Open the HTTPS URL and continue past the self-signed warning. Installing the cert is optional.
+
+`serve.py` serves only the page itself; nothing else in the folder is reachable. The cert lasts a year. When you start `serve.py` within 30 days of expiry it makes a new one and says so, and iPhones / iPads then need the new cert installed and trusted.
 
 `.env` and generated certs under `.certs/` stay local (gitignored).

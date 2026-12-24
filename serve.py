@@ -6,11 +6,16 @@ Copy .env.example → .env and set HOST (and optional EXTRA_SANS).
 """
 from __future__ import annotations
 
+import html
 import http.server
 import ipaddress
 import os
+import re
+import socket
 import ssl
 import subprocess
+import sys
+import tempfile
 import threading
 from pathlib import Path
 
@@ -20,26 +25,44 @@ CERT = CERT_DIR / "cert.pem"
 KEY = CERT_DIR / "key.pem"
 SANS_STAMP = CERT_DIR / "sans.txt"
 
+# The only paths the HTTPS server answers. Everything else in this folder
+# (.git, .env, .certs, backups) stays private.
+PAGE_PATHS = {"/", "/index.html"}
+RENEW_BEFORE_S = 30 * 24 * 3600
+SOCKET_TIMEOUT_S = 15  # TLS handshake, and any later silence
+
+
+def die(msg: str) -> None:
+    sys.exit(f"serve.py: {msg}")
+
 
 def load_env(path: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     if not path.is_file():
         return out
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, val = line.split("=", 1)
-        out[key.strip()] = val.strip().strip('"').strip("'")
+        val = val.strip()
+        quoted = re.match(r"""(["'])(.*?)\1\s*(?:#.*)?$""", val)
+        # Unquoted: a "#" at the start or after a space begins a comment.
+        val = quoted.group(2) if quoted else re.sub(r"(^|\s)#.*$", "", val)
+        out[key.strip()] = val.strip()
     return out
 
 
 def is_ip(value: str) -> bool:
     try:
         ipaddress.ip_address(value)
-        return True
+        return "%" not in value  # a scoped fe80::1%eth0 cannot go in a cert
     except ValueError:
         return False
+
+
+def is_hostname(value: str) -> bool:
+    return bool(re.fullmatch(r"(\*\.)?[A-Za-z0-9_]([A-Za-z0-9_.-]*[A-Za-z0-9_])?", value))
 
 
 def host_san(host: str) -> str:
@@ -52,48 +75,130 @@ def build_sans(host: str, extra: str) -> list[str]:
         item = part.strip()
         if not item:
             continue
-        if ":" not in item:
+        if is_ip(item) or is_hostname(item):
             item = host_san(item)
+        else:
+            kind, _, value = item.partition(":")
+            kind = kind.upper()
+            if not ((kind == "IP" and is_ip(value)) or (kind == "DNS" and is_hostname(value))):
+                die(f".env: EXTRA_SANS entry {item!r} is not an IP or hostname "
+                    "(use IP:1.2.3.4 or DNS:name)")
+            item = f"{kind}:{value}"
         if item not in sans:
             sans.append(item)
     return sans
 
 
+def read_port(env: dict[str, str], name: str, default: int) -> int:
+    raw = env.get(name) or str(default)
+    if not re.fullmatch(r"[0-9]{1,5}", raw) or not 1 <= int(raw) <= 65535:
+        die(f".env: {name} must be a port number from 1 to 65535, not {raw!r}")
+    return int(raw)
+
+
+def cert_problem(stamp: str) -> str:
+    """Why the saved cert cannot be used, or '' if it is fine."""
+    if not (CERT.exists() and KEY.exists() and SANS_STAMP.exists()):
+        return "no saved certificate"
+    if SANS_STAMP.read_text(encoding="utf-8").strip() != stamp:
+        return "HOST or EXTRA_SANS changed"
+    try:
+        ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(str(CERT), str(KEY))
+    except (ssl.SSLError, OSError):
+        return "saved certificate is unreadable"
+    check = subprocess.run(
+        ["openssl", "x509", "-in", str(CERT), "-noout", "-checkend", str(RENEW_BEFORE_S)],
+        capture_output=True,
+    )
+    return "certificate expired or expires within 30 days" if check.returncode else ""
+
+
 def ensure_cert(sans: list[str]) -> None:
     stamp = ",".join(sans)
-    if CERT.exists() and KEY.exists() and SANS_STAMP.exists():
-        if SANS_STAMP.read_text(encoding="utf-8").strip() == stamp:
+    try:
+        why = cert_problem(stamp)
+        if not why:
             return
-    CERT_DIR.mkdir(exist_ok=True)
-    subprocess.check_call(
-        [
-            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-sha256",
-            "-days", "365", "-nodes",
-            "-keyout", str(KEY), "-out", str(CERT),
-            "-subj", "/CN=EmergenceKey",
-            "-addext", "subjectAltName=" + stamp,
-        ]
-    )
-    SANS_STAMP.write_text(stamp + "\n", encoding="utf-8")
+        replacing = CERT.exists()
+        CERT_DIR.mkdir(exist_ok=True)
+        # Build in a private temp dir so a failed run leaves the old pair alone.
+        with tempfile.TemporaryDirectory(dir=CERT_DIR) as tmp:
+            new_key, new_cert = Path(tmp) / "key.pem", Path(tmp) / "cert.pem"
+            made = subprocess.run(
+                [
+                    "openssl", "req", "-x509", "-newkey", "rsa:2048", "-sha256",
+                    "-days", "365", "-nodes",
+                    "-keyout", str(new_key), "-out", str(new_cert),
+                    "-subj", "/CN=EmergenceKey",
+                    "-addext", "subjectAltName=" + stamp,
+                ],
+                capture_output=True, text=True,
+            )
+            if made.returncode:
+                lines = made.stderr.strip().splitlines() or ["unknown error"]
+                die(f"openssl could not make a certificate: {lines[-1]}")
+            new_key.chmod(0o600)
+            os.replace(new_key, KEY)
+            os.replace(new_cert, CERT)
+        SANS_STAMP.write_text(stamp + "\n", encoding="utf-8")
+    except FileNotFoundError as err:
+        if err.filename != "openssl":
+            raise
+        die("openssl not found; install it and try again")
+    print(f"cert   new certificate made ({why})")
+    if replacing:
+        print("cert   iPhone / iPad: install and trust the new one, the old one no longer works")
+
+
+class Server(http.server.ThreadingHTTPServer):
+    def __init__(self, port: int, handler, ipv6: bool, ctx: ssl.SSLContext | None = None):
+        self.address_family = socket.AF_INET6 if ipv6 else socket.AF_INET
+        self.ctx = ctx
+        super().__init__(("::" if ipv6 else "0.0.0.0", port), handler)
+
+    def server_bind(self):
+        if self.address_family == socket.AF_INET6:  # answer IPv4 as well
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+    # Runs in the connection's own thread, so a client that stalls in the TLS
+    # handshake holds up nobody else and is dropped after the timeout.
+    def finish_request(self, request, client_address):
+        conn = request
+        try:
+            request.settimeout(SOCKET_TIMEOUT_S)
+            if self.ctx:
+                conn = self.ctx.wrap_socket(request, server_side=True)
+            super().finish_request(conn, client_address)
+        except (ssl.SSLError, TimeoutError, ConnectionError):
+            pass  # silent, impatient, or not speaking TLS
+        finally:
+            if conn is not request:
+                self.shutdown_request(conn)
 
 
 class AppHandler(http.server.SimpleHTTPRequestHandler):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(ROOT), **kwargs)
+    timeout = SOCKET_TIMEOUT_S
 
     def log_message(self, fmt, *args):
         print("[https] " + (fmt % args))
 
+    def send_head(self):  # GET and HEAD both come through here
+        if self.path.split("?", 1)[0] not in PAGE_PATHS:
+            self.send_error(404)
+            return None
+        return super().send_head()
+
     def translate_path(self, path):
-        p = super().translate_path(path)
-        parts = Path(p).parts
-        if ".certs" in parts or Path(p).name in {"key.pem", "serve.py", ".env"}:
-            return str(ROOT / ".__nope__")
-        return p
+        return str(ROOT / "index.html")
 
 
-def make_install_handler(host: str, https_port: int):
+def make_install_handler(page_url: str):
+    link = html.escape(page_url)
+
     class InstallHandler(http.server.BaseHTTPRequestHandler):
+        timeout = SOCKET_TIMEOUT_S
+
         def log_message(self, fmt, *args):
             print("[http]  " + (fmt % args))
 
@@ -106,7 +211,7 @@ def make_install_handler(host: str, https_port: int):
                 self.end_headers()
                 self.wfile.write(data)
                 return
-            html = f"""<!DOCTYPE html>
+            page = f"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EmergenceKey cert</title>
@@ -116,9 +221,9 @@ def make_install_handler(host: str, https_port: int):
 Then Settings → General → About → <b>Certificate Trust Settings</b> → enable EmergenceKey.</p>
 <p>Android / desktop: skip the cert and open HTTPS below; continue past the warning. The .cer is optional if you want it trusted.</p>
 <p>After that open:</p>
-<p><a href="https://{host}:{https_port}/" style="color:#3dffa8">https://{host}:{https_port}/</a></p>
+<p><a href="{link}" style="color:#3dffa8">{link}</a></p>
 </body>"""
-            data = html.encode()
+            data = page.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
@@ -130,25 +235,29 @@ Then Settings → General → About → <b>Certificate Trust Settings</b> → en
 
 def main() -> None:
     env = load_env(ROOT / ".env")
-    host = env.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
-    https_port = int(env.get("HTTPS_PORT", "8000"))
-    http_port = int(env.get("HTTP_PORT", "8080"))
-    extra = env.get("EXTRA_SANS", "")
-    sans = build_sans(host, extra)
+    host = (env.get("HOST") or "127.0.0.1").strip("[]")
+    if not (is_ip(host) or is_hostname(host)):
+        die(f".env: HOST must be an IP address or hostname, not {host!r}")
+    https_port = read_port(env, "HTTPS_PORT", 8000)
+    http_port = read_port(env, "HTTP_PORT", 8080)
+    if https_port == http_port:
+        die(".env: HTTPS_PORT and HTTP_PORT must be different")
+    ipv6 = is_ip(host) and ":" in host
+    url_host = f"[{host}]" if ipv6 else host
+    page_url = f"https://{url_host}:{https_port}/"
 
-    os.chdir(ROOT)
-    ensure_cert(sans)
-    httpd = http.server.ThreadingHTTPServer(
-        ("0.0.0.0", http_port), make_install_handler(host, https_port)
-    )
-    httpsd = http.server.ThreadingHTTPServer(("0.0.0.0", https_port), AppHandler)
+    ensure_cert(build_sans(host, env.get("EXTRA_SANS", "")))
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(str(CERT), str(KEY))
-    httpsd.socket = ctx.wrap_socket(httpsd.socket, server_side=True)
+    try:
+        httpd = Server(http_port, make_install_handler(page_url), ipv6)
+        httpsd = Server(https_port, AppHandler, ipv6, ctx)
+    except OSError as err:
+        die(f"cannot listen on ports {http_port} and {https_port}: {err.strerror}")
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    print(f"HTTPS  https://{host}:{https_port}/")
-    print(f"cert   http://{host}:{http_port}/emergencekey.cer")
+    print(f"HTTPS  {page_url}")
+    print(f"cert   http://{url_host}:{http_port}/emergencekey.cer")
     if not (ROOT / ".env").is_file():
         print("tip    copy .env.example → .env and set HOST to your LAN IP")
     httpsd.serve_forever()

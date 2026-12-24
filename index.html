@@ -92,6 +92,15 @@
       min-width: 0;
       text-align: center;
     }
+    .status {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .status.is-idle { background: var(--accent); border-color: var(--accent); color: #04140c; }
+    .status.is-idle .dot { display: none; }
+    .status.is-idle #statusText { font-size: 16px; font-weight: 700; }
+    .status.is-idle #devName { color: #0b3d29; font-weight: 600; }
     .status.is-connected { border-color: var(--accent-dim); }
     .status.is-locked { border-color: #2a4a6a; }
     .status.is-error { border-color: #5a2233; }
@@ -112,7 +121,14 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    #devName { color: var(--muted); font-weight: 500; font-size: 12px; }
+    #devName {
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .bar-btns { display: flex; gap: 6px; flex-shrink: 0; }
     .btn {
       min-height: 40px;
@@ -146,6 +162,16 @@
         text-align: left;
       }
       .status-copy { text-align: left; }
+      .status.is-idle { justify-content: center; }
+      .status.is-idle .status-copy { text-align: center; }
+      /* Long states (locked, errors) wrap instead of being cut off. */
+      .status:not(.is-idle) #statusText {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-height: 1.2;
+      }
       .bar-btns {
         flex: 1 1 100%;
         display: flex;
@@ -291,6 +317,16 @@
       transform: translateY(12px);
       opacity: 0;
       pointer-events: none;
+    }
+    /* Hidden panels must also leave the tab order and the accessibility tree. */
+    .kb.keys-hidden .qwerty,
+    .kb.media-hidden .media-clip,
+    .kb.fkeys-hidden .toprow {
+      visibility: hidden;
+      transition:
+        transform .38s cubic-bezier(.4, 0, .2, 1),
+        opacity .28s ease,
+        visibility 0s linear .38s;
     }
     .toprow {
       transform: translateY(0);
@@ -538,7 +574,11 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      max-height: 100%;
+      overflow: auto;
+      overscroll-behavior: contain;
     }
+    .pin-card > *, .settings-card > * { flex-shrink: 0; }
     .pin-card {
       width: min(460px, 100%);
       padding: 20px 18px 16px;
@@ -920,11 +960,11 @@
           <path fill="currentColor" fill-rule="evenodd" d="M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm1 2v8h16V8H4zm1 1h2v2H5zm3 0h2v2H8zm3 0h2v2h-2zm3 0h2v2h-2zm3 0h2v2h-2zM5 12h2v2H5zm3 0h8v2H8zm9 0h2v2h-2z"/>
         </svg>
       </button>
-      <button type="button" class="status" id="btnConn" title="Tap to pick an EmergenceKey. Hold / right-click to scan all.">
+      <button type="button" class="status is-idle" id="btnConn" title="Tap to pick an EmergenceKey. Hold / right-click to scan all.">
         <span class="dot" id="dot"></span>
         <div class="status-copy">
-          <div id="statusText">disconnected</div>
-          <div id="devName">tap to connect</div>
+          <div id="statusText">Connect</div>
+          <div id="devName">not connected</div>
         </div>
       </button>
     </div>
@@ -1244,7 +1284,6 @@
     </div>
   </div>
 
-<script src="https://beacio.com/beacio.js"></script>
 <script>
 (() => {
   const SERVICE = '2d2a0001-8a5a-4e76-a2e3-1e57d9a1b001';
@@ -1297,7 +1336,18 @@
   const keepAwake = $('keepAwake'), keepAwakeWrap = $('keepAwakeWrap');
   const setSticks = $('setSticks'), setSticksHint = $('setSticksHint');
   const sensEl = $('sens'), sensVal = $('sensVal');
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  // iPads ask for desktop sites, so they report as a Mac — with a touchscreen.
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  // Beacio adds Web Bluetooth to Safari on iPhone / iPad. Nothing else needs it,
+  // so no other browser loads it.
+  if (ios && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)) {
+    const s = document.createElement('script');
+    s.src = 'https://beacio.com/beacio.js';
+    s.async = true;
+    s.onload = () => refreshBleBanner();
+    document.head.appendChild(s);
+  }
   document.documentElement.classList.toggle(
     'desk-ui',
     !ios && matchMedia('(pointer: fine)').matches
@@ -1313,7 +1363,12 @@
   let lastStickName = '';
   let wantAuto = false, autoBusy = false, autoTimer = 0, autoAttempts = 0, autoGen = 0;
   let autoStableTimer = 0;
-  let wakeLock = null;
+  // One number per connection attempt. Anything still awaiting under an older
+  // number must not touch shared state. linkDev is the device the newest
+  // attempt (or live link) is using.
+  let linkGen = 0, linkDev = null;
+  let linkState = 'disconnected', linkNote = '';
+  let wakeLock = null, wakeBusy = false, wakeAgain = false;
   let hidReady = false, pinBusy = false, pinMode = '';
   let pinLast = null, pinCooldownTimer = 0, pinCooldownUntil = 0;
   let pinCooldownSettling = false;
@@ -1351,7 +1406,25 @@
     return n & 0xff;
   }
 
+  // Name line under the button's main label. While idle the main label is "Connect".
+  function paintIdle() {
+    if (connected) return;
+    const name = lastKnownName();
+    if (linkState === 'connecting') {
+      devName.textContent = name || '';
+      return;
+    }
+    const known = !!(name && (canReconnect || (wantAuto && autoEnabled())));
+    if (linkState === 'disconnected') {
+      statusText.textContent = 'Connect';
+      devName.textContent = [known ? name : '', linkNote].filter(Boolean).join(' · ') || 'not connected';
+    } else {
+      devName.textContent = known ? name : 'tap to connect';
+    }
+  }
   function setStatus(state, detail) {
+    linkState = state;
+    linkNote = state === 'disconnected' ? (detail || '').replace(/^disconnected — /, '') : '';
     dot.className = 'dot' + (state === 'disconnected' ? '' : ' ' + state);
     const labels = {
       disconnected: 'disconnected',
@@ -1362,6 +1435,7 @@
     };
     statusText.textContent = detail || labels[state] || state;
     btnConn.disabled = state === 'connecting' && !autoBusy;
+    btnConn.classList.toggle('is-idle', state === 'disconnected');
     btnConn.classList.toggle('is-connected', connected);
     btnConn.classList.toggle('is-locked', state === 'locked');
     btnConn.classList.toggle('is-error', state === 'error');
@@ -1370,30 +1444,19 @@
     } else if (connected) {
       btnConn.title = 'Tap to disconnect. Hold / right-click to scan all.';
     } else if (state === 'connecting' && autoBusy) {
-      devName.textContent = lastKnownName() || '';
+      paintIdle();
       btnConn.title = 'Reconnecting. Tap to pick another EmergenceKey.';
     } else if (state === 'connecting') {
-      devName.textContent = lastKnownName() || '';
+      paintIdle();
       btnConn.title = 'Connecting…';
     } else {
-      const name = lastKnownName();
-      if (name && (canReconnect || (wantAuto && autoEnabled()))) {
-        devName.textContent = name;
-      } else {
-        devName.textContent = 'tap to connect';
-      }
+      paintIdle();
       btnConn.title = 'Tap to pick an EmergenceKey. Hold / right-click to scan all.';
     }
   }
 
-  function enqueue(bytes, coalesceType) {
-    if (coalesceType != null) {
-      const i = queue.findIndex((m) => m[0] === coalesceType);
-      if (i >= 0) queue[i] = bytes;
-      else queue.push(bytes);
-    } else {
-      queue.push(bytes);
-    }
+  function enqueue(bytes) {
+    queue.push(bytes);
     pump();
   }
 
@@ -1430,7 +1493,11 @@
     if (parts.length === 1) return first;
     const out = new Uint8Array(size);
     let o = 0;
-    for (const p of parts) { out.set(p, o); o += p.length; }
+    for (const p of parts) {
+      out.set(p, o);
+      o += p.length;
+      if (p.textEnd != null) out.textEnd = p.textEnd;
+    }
     return out;
   }
 
@@ -1440,11 +1507,13 @@
     while (queue.length) {
       if (pinBusy) break;
       if (!gattUp()) { queue.length = 0; break; }
+      const link = characteristic;
       const msg = takeChunk();
       let retries = WRITE_RETRIES;
       while (true) {
         try {
           const gap = await writePacket(msg);
+          if (msg.textEnd != null) textSent = msg.textEnd;
           await sleep(gap);
           break;
         } catch (err) {
@@ -1455,8 +1524,13 @@
             pumping = false;
             return;
           }
+          // Reconnected while this was failing: never replay it into the new link.
+          if (characteristic !== link) break;
           retries -= 1;
-          if (retries < 0) break;
+          if (retries < 0) {
+            if (msg.textEnd != null) stopText();
+            break;
+          }
           await sleep(50);
         }
       }
@@ -1464,25 +1538,67 @@
     pumping = false;
   }
 
-  function send(type, b1, b2, coalesce) {
+  function send(type, b1, b2) {
     if (!hidReady) return;
-    if (coalesce) {
-      const i = queue.findIndex((m) => m[0] === type);
-      if (i >= 0) {
-        const p = queue[i];
-        const x = (p[1] << 24 >> 24) + (b1 << 24 >> 24);
-        const y = (p[2] << 24 >> 24) + (b2 << 24 >> 24);
-        queue[i] = new Uint8Array([type, sbyte(x), sbyte(y)]);
-        pump();
-        return;
-      }
+    enqueue(new Uint8Array([type, b1 & 0xff, b2 & 0xff]));
+  }
+  // Moves and scrolls. Merges only with the same type at the very end of the
+  // queue, so motion never crosses a click or key. Big totals are split over
+  // several frames. At most one packet's worth waits, so a slow link drops the
+  // excess instead of trailing further and further behind.
+  const MOTION_FRAMES = MAX_PACKET / 3;
+  function sendMotion(type, dx, dy) {
+    if (!hidReady) return;
+    while (queue.length && queue[queue.length - 1].length === 3 && queue[queue.length - 1][0] === type) {
+      const p = queue.pop();
+      dx += p[1] << 24 >> 24;
+      dy += p[2] << 24 >> 24;
     }
-    enqueue(new Uint8Array([type, b1 & 0xff, b2 & 0xff]), coalesce ? type : undefined);
+    const big = Math.max(Math.abs(dx), Math.abs(dy));
+    const cap = 127 * MOTION_FRAMES;
+    if (big > cap) {
+      dx = Math.trunc(dx * cap / big);
+      dy = Math.trunc(dy * cap / big);
+    }
+    const n = Math.ceil(Math.min(big, cap) / 127);
+    let x = 0, y = 0;
+    for (let i = 1; i <= n; i++) {
+      const nx = Math.trunc(dx * i / n), ny = Math.trunc(dy * i / n);
+      queue.push(new Uint8Array([type, sbyte(nx - x), sbyte(ny - y)]));
+      x = nx; y = ny;
+    }
+    pump();
   }
   function sendKey(hid, extraMod) {
     send(0x01, (stickyMod | (extraMod || 0)) & 0xff, hid);
   }
+  // Same as sendKey but ignores on-screen latched modifiers (Send, Capture).
+  function sendKeyRaw(hid, mod) { send(0x01, (mod || 0) & 0xff, hid); }
   function sendClick(btn) { send(0x03, btn, 0x00); }
+  // v2 press / release / live modifiers. One command per frame: boot-strict
+  // reads v2 frames as v1 triples, and a 5-byte frame is harmless there.
+  let heldButtons = 0;
+  let heldMods = 0;
+  function v2Frame(cmd, value) { return new Uint8Array([0xAA, 0x01, cmd, 0x01, value & 0xff]); }
+  function sendButton(btn, down) {
+    if (!hidReady) {
+      if (!down) heldButtons &= ~btn;
+      return;
+    }
+    if (!!(heldButtons & btn) === !!down) return;
+    heldButtons = down ? (heldButtons | btn) : (heldButtons & ~btn);
+    enqueue(v2Frame(down ? 0x13 : 0x14, btn));
+  }
+  function sendLiveMods(mask) {
+    if (!hidReady) { heldMods = 0; return; }
+    if (heldMods === (mask & 0xff)) return;
+    heldMods = mask & 0xff;
+    enqueue(v2Frame(0x01, heldMods));
+  }
+  function releaseHeld() {
+    for (const b of [0x01, 0x02, 0x04, 0x08, 0x10]) sendButton(b, false);
+    sendLiveMods(0);
+  }
   function sendMedia(action) { send(0x05, action, 0x00); }
 
   let mouseSens = 1;
@@ -1517,9 +1633,9 @@
     if (ix === 0 && iy === 0) return;
     moveAccX -= ix;
     moveAccY -= iy;
-    send(0x02, sbyte(ix), sbyte(iy), true);
+    sendMotion(0x02, ix, iy);
   }
-  function sendScroll(dx, dy) { send(0x04, sbyte(dx), sbyte(dy), true); }
+  function sendScroll(dx, dy) { sendMotion(0x04, Math.round(dx), Math.round(dy)); }
 
   function pageVisible() {
     return document.visibilityState === 'visible';
@@ -1552,18 +1668,27 @@
     if (!lock) return;
     try { await lock.release(); } catch (_) {}
   }
+  function wantWakeLock() {
+    return canWakeLock() && awakeEnabled() && connected && pageVisible();
+  }
   async function syncWakeLock() {
-    const want = canWakeLock() && awakeEnabled() && connected && pageVisible();
-    if (!want) {
-      await releaseWakeLock();
-      return;
-    }
-    if (wakeLock) return;
+    // One at a time: two overlapping requests would leak a lock nobody releases.
+    if (wakeBusy) { wakeAgain = true; return; }
+    wakeBusy = true;
     try {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => { wakeLock = null; });
-    } catch (_) {
-      wakeLock = null;
+      do {
+        wakeAgain = false;
+        if (wantWakeLock() && !wakeLock) {
+          try {
+            const lock = await navigator.wakeLock.request('screen');
+            wakeLock = lock;
+            lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+          } catch (_) {}
+        }
+        if (!wantWakeLock()) await releaseWakeLock();
+      } while (wakeAgain);
+    } finally {
+      wakeBusy = false;
     }
   }
   function lastKnownName() {
@@ -1588,6 +1713,8 @@
     autoGen += 1;
     autoBusy = false;
     clearAutoTimer();
+    // Also abandon a connect that is still on its way up.
+    if (!connected) { linkGen += 1; linkDev = null; }
   }
   function scheduleAutoReconnect() {
     if (!autoEnabled() || !wantAuto || connected || autoBusy) return;
@@ -1636,16 +1763,20 @@
   }
 
   function onDisconnected() {
+    heldButtons = 0;
+    heldMods = 0;
     const alreadyDown = !connected && !characteristic && !hidReady;
     if (alreadyDown) {
       refreshReconnect();
       return;
     }
     if (stickName) lastStickName = stickName;
+    linkGen += 1;
+    linkDev = null;
     connected = false;
     hidReady = false;
     pinBusy = false;
-    pinWaiters.length = 0;
+    for (const w of pinWaiters.splice(0)) w.resolve(null);
     stickName = '';
     if (autoStableTimer) { clearTimeout(autoStableTimer); autoStableTimer = 0; }
     dropPinChar();
@@ -1665,10 +1796,19 @@
       try { device.removeEventListener('gattserverdisconnected', onDisconnected); } catch (_) {}
     }
     device = dev;
+    if (!device) return;
     device.removeEventListener('gattserverdisconnected', onDisconnected);
     device.addEventListener('gattserverdisconnected', onDisconnected);
-    try { localStorage.setItem(STORE, device.id); } catch (_) {}
-    rememberStick(device.id);
+  }
+  // Only once it has proved to be an EmergenceKey.
+  function rememberDevice(dev) {
+    try { localStorage.setItem(STORE, dev.id); } catch (_) {}
+    rememberStick(dev.id);
+  }
+  // Close a link nobody wants, unless a newer attempt is using that device.
+  function dropIfUnused(dev) {
+    if (linkDev && linkDev.id === dev.id) return;
+    try { dev.gatt.disconnect(); } catch (_) {}
   }
 
   function validPin(s) { return /^\d{4,8}$/.test(s || ''); }
@@ -1855,7 +1995,12 @@
       state: dv.getUint8(1),
       info: dv.getUint8(2),
       result: dv.byteLength >= 4 ? dv.getUint8(3) : 0,
+      legacy: dv.byteLength < 4, // no result byte: only the state can be judged
     };
+  }
+  // A PIN change stays "unlocked" whether or not it worked, so go by the result.
+  function pinCmdOk(st, wantState) {
+    return !!st && (st.result === PIN_OK || (st.legacy && st.state === wantState));
   }
   function pinFrame(cmd, digits) {
     const payload = digits ? new TextEncoder().encode(digits) : new Uint8Array(0);
@@ -1869,21 +2014,34 @@
   // Linux/BlueZ leaves paired links up after a browser-only disconnect.
   // Do not call from gattserverdisconnected — that is already too late.
   // Tab close cannot reliably get this write through.
-  async function hangupThenDisconnect() {
+  let hangingUp = null;
+  function hangupThenDisconnect() {
+    if (!hangingUp) hangingUp = hangup().finally(() => { hangingUp = null; });
+    return hangingUp;
+  }
+  async function hangup() {
+    const dev = device;
     wantAuto = false;
     cancelAutoReconnect();
+    linkGen += 1; // stop any setup still running on this link; linkDev stays until we are done
     queue.length = 0;
     pinBusy = true;
     const waitUntil = Date.now() + 200;
     while (pumping && Date.now() < waitUntil) await sleep(10);
     if (gattUp()) {
       try {
+        for (const b of [0x01, 0x02, 0x04, 0x08, 0x10]) {
+          if (heldButtons & b) await writePacket(v2Frame(0x14, b));
+        }
+        if (heldMods) await writePacket(v2Frame(0x01, 0));
+      } catch (_) {}
+      try {
         await writePacket(pinFrame(CMD_HANGUP));
         await sleep(HANGUP_WAIT_MS);
       } catch (_) {}
     }
-    if (device && device.gatt) {
-      try { device.gatt.disconnect(); } catch (_) {}
+    if (dev && dev.gatt) {
+      try { dev.gatt.disconnect(); } catch (_) {}
     }
     onDisconnected();
   }
@@ -1959,8 +2117,16 @@
   }
   async function forgetStick(id) {
     if (!id) return;
+    if (device && device.id === id) {
+      if (connected) await hangupThenDisconnect();
+      wantAuto = false;
+      cancelAutoReconnect();
+      if (device && device.id === id) bindDevice(null);
+    }
     saveStickIds(loadStickIds().filter((x) => x !== id));
     try {
+      localStorage.removeItem(nameKey(id));
+      savePinSkip(id, false);
       if (localStorage.getItem(STORE) === id) {
         const next = loadStickIds()[0] || '';
         if (next) localStorage.setItem(STORE, next);
@@ -1968,7 +2134,13 @@
       }
     } catch (_) {}
     await rememberPin(id, '');
-    if (!device || device.id === id) lastStickName = loadSavedName(currentDeviceId()) || '';
+    if (!device) lastStickName = loadSavedName(currentDeviceId()) || '';
+    // Drop the browser's own permission too, or the device stays in getDevices().
+    const dev = (await grantedDevices()).find((d) => d.id === id);
+    if (dev && typeof dev.forget === 'function') {
+      try { await dev.forget(); } catch (_) {}
+    }
+    refreshReconnect();
     syncSettingsPin();
   }
   function migrateStickList() {
@@ -2009,6 +2181,8 @@
       setStatus('locked', sec ? ('locked out — wait ' + sec + 's') : 'locked out — wait…');
     } else if (pinLast && pinLast.result === PIN_NOSLOT) {
       setStatus('locked', 'EmergenceKey cannot track this link — reconnect');
+    } else if (!pinLast) {
+      setStatus('locked', 'accept the Pair prompt…');
     } else {
       setStatus('locked', 'locked — enter PIN');
     }
@@ -2051,7 +2225,12 @@
       setPinAction.hidden = true;
       return;
     }
-    const st = pinLast ? pinLast.state : PIN_ST.NONE;
+    if (!pinLast) {
+      setPinMsg.textContent = 'Waiting for pairing. Accept the Pair prompt first.';
+      setPinAction.hidden = true;
+      return;
+    }
+    const st = pinLast.state;
     if (st === PIN_ST.UNLOCKED) {
       setPinMsg.textContent = 'PIN is set. Change or clear it here.';
       setPinAction.hidden = false;
@@ -2090,35 +2269,54 @@
     const st = parsePin(ev.target.value);
     if (!st) return;
     applyPinState(st);
+    // Result 0 is a state broadcast, not the answer to a command.
+    if (!st.result && !st.legacy) return;
     const w = pinWaiters.shift();
     if (w && w.resolve) w.resolve(st);
   }
 
   async function readPinStatus() {
-    if (!statusChar) return null;
+    const sc = statusChar;
+    if (!sc) return null;
     try {
-      const st = parsePin(await statusChar.readValue());
+      const st = parsePin(await sc.readValue());
+      if (sc !== statusChar) return null;
       if (st) applyPinState(st);
       return st;
     } catch (_) {
-      return pinLast;
+      return sc === statusChar ? pinLast : null;
     }
   }
 
-  async function readPinStatusRetry() {
+  async function readPinStatusRetry(live) {
     for (let i = 0; i < 5; i++) {
       const st = await readPinStatus();
-      if (st) return st;
+      if (st || !live()) return st;
       await sleep(180);
     }
     return pinLast;
   }
+  // First pairing: reads fail until the user accepts the OS Pair prompt.
+  async function waitForPairing(dev, live) {
+    for (let i = 0; i < 90; i++) {
+      await sleep(1000);
+      if (!live()) return;
+      const st = await readPinStatus();
+      if (!live()) return;
+      if (st) {
+        await followPin(st, dev, true, live);
+        return;
+      }
+    }
+  }
 
   async function sendPinCmd(cmd, digits) {
     if (!gattUp()) return null;
+    const link = characteristic;
     for (let attempt = 0; attempt < 4; attempt++) {
       pinBusy = true;
       while (pumping) await sleep(20);
+      if (characteristic !== link) return null;
       const waiter = {};
       const pending = new Promise((r) => { waiter.resolve = r; });
       pinWaiters.push(waiter);
@@ -2127,24 +2325,26 @@
       } catch (_) {
         const i = pinWaiters.indexOf(waiter);
         if (i >= 0) pinWaiters.splice(i, 1);
+        if (characteristic !== link) return null;
         pinBusy = false;
         pump();
         return null;
       }
-      const timeout = sleep(2200).then(async () => {
+      // No notification: ask for the status once, then give up waiting.
+      const timer = setTimeout(async () => {
         const i = pinWaiters.indexOf(waiter);
-        if (i >= 0) pinWaiters.splice(i, 1);
-        return readPinStatus();
-      });
-      const st = await Promise.race([
-        pending.then((v) => v),
-        timeout,
-      ]);
-      // resolve waiter shape from notify
+        if (i < 0) return;
+        pinWaiters.splice(i, 1);
+        waiter.resolve(await readPinStatus());
+      }, 2200);
+      const st = await pending;
+      clearTimeout(timer);
+      if (characteristic !== link) return null;
       pinBusy = false;
       pump();
       if (st && st.result === PIN_BUSY) {
         await sleep(220);
+        if (characteristic !== link) return null;
         continue;
       }
       return st;
@@ -2152,10 +2352,13 @@
     return pinLast;
   }
 
-  async function attachPin(service, dev) {
+  async function attachPin(service, dev, live) {
     dropPinChar();
     await kickEncryption();
-    statusChar = await findStatusChar(service);
+    if (!live()) return;
+    const found = await findStatusChar(service);
+    if (!live()) return;
+    statusChar = found;
     if (!statusChar) {
       hidReady = true;
       syncSettingsPin();
@@ -2165,11 +2368,14 @@
       statusChar.addEventListener('characteristicvaluechanged', onPinNotify);
       await statusChar.startNotifications();
     } catch (_) {}
-    const st = await readPinStatusRetry();
-    await followPin(st, dev, true);
+    if (!live()) return;
+    const st = await readPinStatusRetry(live);
+    if (!live()) return;
+    await followPin(st, dev, true, live);
+    if (!st && live()) waitForPairing(dev, live);
   }
 
-  async function followPin(st, dev, initial) {
+  async function followPin(st, dev, initial, live) {
     if (!st) {
       // Found the status char but could not read it — do not assume unlocked.
       hidReady = !statusChar;
@@ -2193,10 +2399,13 @@
     }
     if (initial) {
       const saved = await loadSavedPin(dev.id);
+      if (!live()) return;
       if (validPin(saved)) {
         const next = await sendPinCmd(PIN_UNLOCK, saved);
+        if (!live()) return;
         if (next && (next.state === PIN_ST.UNLOCKED || next.result === PIN_OK)) return;
         if (next && next.result === PIN_WRONG) await rememberPin(dev.id, '');
+        if (!live()) return;
         if (next && next.state === PIN_ST.COOLDOWN) {
           showPinOverlay('cooldown');
           return;
@@ -2346,7 +2555,18 @@
     return '';
   }
 
+  let pinSubmitting = false;
   async function submitPin() {
+    if (pinSubmitting) return; // one try per press: extra Enters would burn PIN attempts
+    pinSubmitting = true;
+    try {
+      await submitPinOnce();
+    } finally {
+      pinSubmitting = false;
+      pinOk.disabled = false;
+    }
+  }
+  async function submitPinOnce() {
     const id = device && device.id;
     pinErr.textContent = '';
     if (pinMode === 'manage') {
@@ -2357,7 +2577,7 @@
       pinOk.disabled = true;
       const st = await sendPinCmd(PIN_CLEAR, '');
       pinOk.disabled = false;
-      if (st && (st.result === PIN_OK || st.state === PIN_ST.NONE)) {
+      if (pinCmdOk(st, PIN_ST.NONE)) {
         if (id) await rememberPin(id, '');
         hidePinOverlay();
         return;
@@ -2392,7 +2612,7 @@
       pinOk.disabled = true;
       const st = await sendPinCmd(PIN_SET, a);
       pinOk.disabled = false;
-      if (st && (st.result === PIN_OK || st.state === PIN_ST.UNLOCKED)) {
+      if (pinCmdOk(st, PIN_ST.UNLOCKED)) {
         if (id) {
           await rememberPin(id, a);
           savePinSkip(id, false);
@@ -2413,9 +2633,14 @@
     hidePinOverlay();
   }
 
-  function openPinPanel() {
+  async function openPinPanel() {
     if (!connected || !statusChar) return;
-    const st = pinLast ? pinLast.state : PIN_ST.NONE;
+    if (!pinLast) {
+      await readPinStatus();
+      if (!connected || !statusChar || pinMode) return;
+      if (!pinLast) { applyLinkStatus(); return; } // still pairing
+    }
+    const st = pinLast.state;
     if (st === PIN_ST.COOLDOWN) showPinOverlay('cooldown');
     else if (st === PIN_ST.LOCKED) showPinOverlay('unlock');
     else if (st === PIN_ST.UNLOCKED) showPinOverlay('manage');
@@ -2472,7 +2697,7 @@
       el.value = el.value.replace(/\D/g, '').slice(0, 8);
     });
     el.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); submitPin(); }
+      if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) submitPin(); }
     });
   }
   digitsOnly(pinInput);
@@ -2482,18 +2707,40 @@
     else if (e.key === 'Escape' && setOverlay.classList.contains('show')) hideSettings();
   });
 
+  // Resolves true when linked, false if a newer attempt or the user replaced
+  // this one. Throws on failure, with the link closed again.
   async function gattConnect(dev) {
+    const prev = device;
+    const gen = ++linkGen;
+    const live = () => gen === linkGen;
+    linkDev = dev;
     bindDevice(dev);
     stickName = bleLabel(dev.name) || loadSavedName(dev.id) || '';
     setStatus('connecting');
-    const server = await dev.gatt.connect();
-    const [service, gapName] = await Promise.all([
-      server.getPrimaryService(SERVICE),
-      readGapName(server),
-    ]);
+    let service, gapName, writeChar;
+    try {
+      const server = await dev.gatt.connect();
+      if (live()) {
+        [service, gapName] = await Promise.all([
+          server.getPrimaryService(SERVICE),
+          readGapName(server),
+        ]);
+      }
+      if (live()) writeChar = await service.getCharacteristic(WRITE);
+    } catch (err) {
+      if (!live()) { dropIfUnused(dev); return false; }
+      linkGen += 1;
+      linkDev = null;
+      stickName = '';
+      bindDevice(prev);
+      dropIfUnused(dev);
+      throw err;
+    }
+    if (!live()) { dropIfUnused(dev); return false; }
     stickName = resolveStickName(dev, gapName);
     lastStickName = stickName;
-    characteristic = await service.getCharacteristic(WRITE);
+    rememberDevice(dev);
+    characteristic = writeChar;
     connected = true;
     hidReady = false;
     canReconnect = false;
@@ -2502,13 +2749,19 @@
     markAutoStable();
     syncWakeLock();
     try {
-      await attachPin(service, dev);
+      await attachPin(service, dev, live);
     } catch (_) {
-      hidReady = !statusChar;
+      if (live()) hidReady = !statusChar;
     }
-    if (!connected || !device || !device.gatt || !device.gatt.connected) return;
+    if (!live()) {
+      // During a hangup linkDev is still set, and the hangup closes the link.
+      dropIfUnused(dev);
+      return false;
+    }
+    if (!device.gatt || !device.gatt.connected) return false;
     applyLinkStatus();
     if (setOverlay.classList.contains('show')) refreshStickList();
+    return true;
   }
 
   async function connect(scanAll) {
@@ -2522,17 +2775,23 @@
     }
     if (connected && device) {
       await hangupThenDisconnect();
+      if (linkDev) return;
       setStatus('disconnected');
-      return;
+      if (!scanAll) return;
     }
+    const gen = linkGen;
+    let picked = false;
     try {
       setStatus('connecting');
       const opts = scanAll
         ? { acceptAllDevices: true, optionalServices: OPTIONAL_SERVICES }
         : { filters: [{ services: [SERVICE] }], optionalServices: OPTIONAL_SERVICES };
       const dev = await api.requestDevice(opts);
+      if (gen !== linkGen) return;
+      picked = true;
       await gattConnect(dev);
     } catch (err) {
+      if (!picked && gen !== linkGen) return;
       connected = false;
       hidReady = false;
       dropPinChar();
@@ -2551,6 +2810,7 @@
     const api = ble();
     if (!api) return false;
     const name = lastKnownName();
+    const gen = linkGen;
     setStatus('connecting', 'reconnecting… · tap for another');
     if (name) devName.textContent = name;
     try {
@@ -2559,11 +2819,11 @@
         if (typeof api.getDevices !== 'function') return false;
         const id = currentDeviceId();
         const list = await api.getDevices();
+        if (gen !== linkGen) return false;
         dev = (id && list.find((d) => d.id === id)) || (list.length === 1 ? list[0] : null);
         if (!dev) return false;
       }
-      await gattConnect(dev);
-      return !!(connected && device && device.gatt && device.gatt.connected);
+      return (await gattConnect(dev)) && !!(connected && device && device.gatt && device.gatt.connected);
     } catch (_) {
       return false;
     }
@@ -2597,16 +2857,10 @@
     if (gen !== reGen) return;
     canReconnect = show;
     if (!connected) {
-      const name = lastKnownName();
-      if (name && (show || (wantAuto && autoEnabled()))) {
-        devName.textContent = name;
-        btnConn.title = wantAuto && autoEnabled()
-          ? 'Reconnecting. Tap to pick another EmergenceKey.'
-          : 'Tap to pick an EmergenceKey. Hold / right-click to scan all.';
-      } else {
-        devName.textContent = 'tap to connect';
-        btnConn.title = 'Tap to pick an EmergenceKey. Hold / right-click to scan all.';
-      }
+      paintIdle();
+      btnConn.title = lastKnownName() && wantAuto && autoEnabled()
+        ? 'Reconnecting. Tap to pick another EmergenceKey.'
+        : 'Tap to pick an EmergenceKey. Hold / right-click to scan all.';
     }
   }
 
@@ -2630,7 +2884,8 @@
     }
     for (const d of granted) {
       if (seen.has(d.id)) continue;
-      const name = loadSavedName(d.id) || bleLabel(d.name);
+      // Granted but never connected as an EmergenceKey, or forgotten.
+      const name = loadSavedName(d.id);
       if (!name) continue;
       rows.push({ id: d.id, name, dev: d, last: d.id === lastId });
     }
@@ -2676,9 +2931,11 @@
     wantAuto = false;
     if (connected && device && device.id === row.id) return;
     if (connected && device) await hangupThenDisconnect();
+    const gen = linkGen;
     let dev = (row.dev && row.dev.gatt) ? row.dev : null;
     if (!dev) {
       const list = await grantedDevices();
+      if (gen !== linkGen) return;
       dev = list.find((d) => d.id === row.id) || null;
     }
     if (dev && dev.gatt) {
@@ -2700,24 +2957,85 @@
     const max = Math.round(window.innerHeight * 0.4);
     textEl.style.height = Math.min(textEl.scrollHeight, max) + 'px';
   }
-  async function sendText(withEnter) {
-    const s = textEl.value;
-    if (!connected || !hidReady) { setStatus('error', hidReady ? 'not connected' : 'unlock first'); return; }
-    btnSend.disabled = true;
-    for (const ch of s) {
-      const pair = KEY[ch];
-      if (!pair) continue;
-      sendKey(pair[1], pair[0]);
+  // Phones and web pages swap these in for plain ASCII.
+  const TYPO = Object.create(null);
+  [['\u201C\u201D\u201E\u201F\u2033', '"'], ['\u2018\u2019\u201A\u201B\u2032', "'"],
+    ['\u2010\u2011\u2012\u2013\u2212', '-'], ['\u2014\u2015', '--'], ['\u2026', '...'],
+    ['\u00A0\u2007\u2009\u202F', ' '], ['\u200B\uFEFF', '']].forEach(([from, to]) => {
+    for (const ch of from) TYPO[ch] = to;
+  });
+  // The EmergenceKey needs about 10 ms per key and drops what it cannot queue.
+  const KEY_MS = 10, SHIFT_KEY_MS = 14, TEXT_BATCH = 6;
+  let textBusy = false, textSent = 0, textStopped = false, textNoteTimer = 0;
+  function stopText() {
+    textStopped = true;
+    for (let i = queue.length - 1; i >= 0; i--) {
+      if (queue[i].textEnd != null) queue.splice(i, 1);
     }
-    if (withEnter) sendKey(0x28, 0);
+  }
+  function textNote(msg) {
+    clearTimeout(textNoteTimer);
+    if (capturing) return;
+    warnText.textContent = msg;
+    warnText.classList.toggle('show', !!msg);
+    if (msg) textNoteTimer = setTimeout(() => textNote(''), 12000);
+  }
+  async function sendText(withEnter) {
+    if (textBusy) return;
+    if (!connected || !hidReady) { textNote(connected ? 'Unlock first, then Send.' : 'Connect first, then Send.'); return; }
+    const link = characteristic;
+    const chars = [...textEl.value.normalize('NFC')];
+    const skipped = [];
+    const frames = [];
+    // textEnd = how many source characters are done once this frame is written.
+    const addKey = (pair, end) => {
+      const f = new Uint8Array([0x01, pair[0], pair[1]]);
+      f.textEnd = end;
+      frames.push(f);
+    };
+    chars.forEach((ch, i) => {
+      const keys = [...(ch in TYPO ? TYPO[ch] : ch)].map((c) => KEY[c]);
+      if (keys.some((k) => !k)) { skipped.push([i, ch]); return; }
+      keys.forEach((k, n) => addKey(k, n === keys.length - 1 ? i + 1 : i));
+    });
+    const wantReturn = withEnter && !skipped.length;
+    if (wantReturn) addKey(KEY['\n'], chars.length + 1);
+
+    textBusy = true;
+    textStopped = false;
+    textSent = 0;
+    btnSend.disabled = true;
+    textNote('');
     textEl.value = '';
     fitTextBox();
-    // Let the queue drain before re-enabling; approx.
-    const n = s.length + (withEnter ? 1 : 0);
-    const packets = Math.max(1, Math.ceil(n / (MAX_PACKET / 3)));
-    await sleep(Math.min(8000, packets * (GAP_MS + 40) + 80));
+    const up = () => !textStopped && hidReady && characteristic === link;
+    // Small batches, so the mouse and PIN commands get their turn during a long paste.
+    for (let i = 0; i < frames.length && up(); i += TEXT_BATCH) {
+      const batch = frames.slice(i, i + TEXT_BATCH);
+      const due = Date.now() + batch.reduce((ms, f) => ms + (f[1] ? SHIFT_KEY_MS : KEY_MS), 0);
+      queue.push(...batch);
+      pump();
+      const last = batch[batch.length - 1].textEnd;
+      while (up() && (textSent < last || Date.now() < due)) await sleep(4);
+    }
+    const done = !frames.length || textSent >= frames[frames.length - 1].textEnd;
+    const upTo = done ? chars.length : Math.min(textSent, chars.length);
+    if (!done) stopText();
+    // Whatever was not typed goes back in the box, ahead of anything typed meanwhile.
+    const left = skipped.filter(([i]) => i < upTo).map(([, ch]) => ch).join('') + chars.slice(upTo).join('');
+    if (left) textEl.value = left + textEl.value;
+    fitTextBox();
+    if (!done) {
+      textNote(upTo < chars.length
+        ? 'Stopped after ' + upTo + ' of ' + chars.length + ' characters. The rest is still in the box.'
+        : 'Stopped before Return was sent.');
+    } else if (skipped.length) {
+      const list = [...new Set(skipped.map(([, ch]) => ch))].slice(0, 8).join(' ');
+      textNote('Could not type: ' + list + ' — left in the box.' + (withEnter ? ' Return was not sent.' : ''));
+    }
+    textBusy = false;
     btnSend.disabled = false;
-    textEl.focus();
+    if (connected) textEl.focus();
   }
 
   const FLASH_MS = 200;
@@ -2834,15 +3152,17 @@
   });
 
   // Fn layer: remaps arrows to Home/End/PgUp/PgDn (separate from the F1–F12 row).
-  let fnActive = false;
+  // Tap Fn to latch it, or hold it (touch) while tapping an arrow.
+  let fnActive = false, fnHeld = false, fnUsed = false;
+  const fnOn = () => fnActive || fnHeld;
   const btnFn = $('btnFn'), keyCaps = $('keyCaps');
   const arrowBtns = [...document.querySelectorAll('.arrows .key')];
   const FN_ARROW_LABEL = { '0x4B': 'PgUp', '0x4A': 'Home', '0x4E': 'PgDn', '0x4D': 'End' };
   function paintFnLayer() {
-    btnFn.classList.toggle('on', fnActive);
+    btnFn.classList.toggle('on', fnOn());
     arrowBtns.forEach((btn) => {
       const fnCode = btn.dataset.keyFn;
-      if (fnActive && fnCode) {
+      if (fnOn() && fnCode) {
         btn.textContent = FN_ARROW_LABEL[fnCode] || btn.textContent;
         btn.classList.add('fn-label');
       } else {
@@ -2854,14 +3174,31 @@
     });
   }
   btnFn.addEventListener('click', () => {
+    if (fnUsed) return; // released after a hold + arrow: not a tap
     fnActive = !fnActive;
     paintFnLayer();
   });
+  btnFn.addEventListener('touchstart', () => {
+    fnHeld = true;
+    fnUsed = false;
+    paintFnLayer();
+  }, { passive: true });
+  // Runs after the generic .key touchend, which has already fired the click.
+  const fnRelease = () => {
+    fnHeld = false;
+    fnUsed = false;
+    paintFnLayer();
+  };
+  btnFn.addEventListener('touchend', fnRelease, { passive: true });
+  btnFn.addEventListener('touchcancel', fnRelease, { passive: true });
 
   document.querySelectorAll('[data-key]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const hid = Number(fnActive && btn.dataset.keyFn ? btn.dataset.keyFn : btn.dataset.key);
-      sendKey(hid, 0);
+      const useFn = fnOn() && !!btn.dataset.keyFn;
+      if (useFn && fnHeld) fnUsed = true;
+      const hid = Number(useFn ? btn.dataset.keyFn : btn.dataset.key);
+      // A physically held Shift also changes the labels, so send what they show.
+      sendKey(hid, physShift.size ? 2 : 0);
       if (btn === keyCaps) keyCaps.classList.toggle('on');
       // Character keys auto-release a tapped Shift, like a normal mobile keyboard.
       // Ctrl/Alt/Meta stay sticky, and arrows/⌫ keep Shift (text selection, etc.).
@@ -2875,13 +3212,14 @@
   const MEDIA_REPEAT_MS = 140;
   document.querySelectorAll('[data-media]').forEach((btn) => {
     const action = Number(btn.dataset.media);
-    let timer = 0;
+    let timer = 0, pointerEndAt = 0;
     const tap = () => sendMedia(action);
     const stopRepeat = () => {
       if (timer) { clearInterval(timer); timer = 0; }
     };
     btn.addEventListener('click', () => {
-      if (btn.hasAttribute('data-repeat')) return;
+      // Repeat buttons already fired on pointerdown; only a keyboard click is new.
+      if (btn.hasAttribute('data-repeat') && Date.now() - pointerEndAt < 500) return;
       tap();
     });
     if (!btn.hasAttribute('data-repeat')) return;
@@ -2892,6 +3230,8 @@
       timer = setInterval(tap, MEDIA_REPEAT_MS);
     };
     btn.addEventListener('pointerdown', startRepeat);
+    btn.addEventListener('pointerup', () => { pointerEndAt = Date.now(); });
+    window.addEventListener('blur', stopRepeat);
     btn.addEventListener('pointerup', stopRepeat);
     btn.addEventListener('pointercancel', stopRepeat);
     btn.addEventListener('pointerleave', stopRepeat);
@@ -2907,26 +3247,38 @@
     }
   });
   fitTextBox();
-  let statusHold = 0;
-  let statusHeld = false;
-  const cancelStatusHold = () => {
+  // Hold = scan all. The chooser only opens from a real gesture, so the timer
+  // just arms it and letting go starts the scan.
+  let statusHold = 0, statusDown = false, statusHeld = false, statusSkipClick = 0;
+  const endStatusHold = () => {
     if (statusHold) { clearTimeout(statusHold); statusHold = 0; }
+    statusDown = false;
+    if (!statusHeld) return false;
+    statusHeld = false;
+    if (connected) applyLinkStatus();
+    else paintIdle();
+    return true;
+  };
+  const armStatusHold = () => {
+    statusHeld = true;
+    devName.textContent = 'let go to scan all';
   };
   btnConn.addEventListener('pointerdown', (e) => {
     if (e.button != null && e.button !== 0) return;
-    statusHeld = false;
-    cancelStatusHold();
-    statusHold = setTimeout(() => {
-      statusHold = 0;
-      statusHeld = true;
-      connect(true);
-    }, 550);
+    endStatusHold();
+    statusSkipClick = 0;
+    statusDown = true;
+    statusHold = setTimeout(() => { statusHold = 0; armStatusHold(); }, 550);
   });
-  btnConn.addEventListener('pointerup', cancelStatusHold);
-  btnConn.addEventListener('pointercancel', cancelStatusHold);
-  btnConn.addEventListener('pointerleave', cancelStatusHold);
+  btnConn.addEventListener('pointerup', () => {
+    if (!endStatusHold()) return;
+    statusSkipClick = Date.now() + 700;
+    connect(true);
+  });
+  btnConn.addEventListener('pointercancel', endStatusHold);
+  btnConn.addEventListener('pointerleave', endStatusHold);
   btnConn.addEventListener('click', () => {
-    if (statusHeld) { statusHeld = false; return; }
+    if (Date.now() < statusSkipClick) { statusSkipClick = 0; return; }
     if (connected && !hidReady) {
       openPinPanel();
       return;
@@ -2935,8 +3287,8 @@
   });
   btnConn.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    cancelStatusHold();
-    statusHeld = true;
+    // Long-press on a phone raises this too, with the finger still down.
+    if (statusDown) { armStatusHold(); return; }
     connect(true);
   });
   btnKb.addEventListener('click', () => {
@@ -2959,6 +3311,7 @@
     btnPad.classList.toggle('on', !hidden);
     btnPad.textContent = hidden ? 'Show trackpad' : 'Hide trackpad';
     if (hidden && capturing) exitCapture();
+    if (hidden) abortPad();
   });
   // Desktop: show keys by default. Mobile keeps them hidden.
   if (!ios && matchMedia('(pointer: fine)').matches) {
@@ -2967,10 +3320,18 @@
     btnKb.textContent = 'Hide keys';
   }
   /* ---- trackpad ---- */
-  const TAP_PX = 14, TAP_MS = 300, DBL_MS = 340, SCROLL_DIV = 6;
+  const TAP_PX = 14, TAP_MS = 300, SCROLL_DIV = 6;
+  // Tap = press now, release after TAP_HOLD_MS. A second touch inside that window
+  // keeps the button down: held still for DRAG_HOLD_MS it becomes a drag, lifted
+  // it becomes a double-click, moved at once it is just a move. Holding one press
+  // (not click + press) keeps the target from seeing a double-click before a drag.
+  const TAP_HOLD_MS = 200, DRAG_HOLD_MS = 150;
+  // DOM button index -> HID bit: left, middle, right, back, forward.
+  const MOUSE_BTN = [0x01, 0x04, 0x02, 0x08, 0x10];
   const pts = new Map();
   let maxPts = 0, travel = 0, started = 0, last = null, lastAvgY = 0;
-  let didScroll = false, ignoreTap = false, holdDrag = false, lastTap = 0;
+  let didScroll = false, ignoreTap = false, holdDrag = false;
+  let tapTimer = 0, dragTimer = 0;
   let didMove = false;
   let fingers = [];
 
@@ -2996,14 +3357,40 @@
     }
     pad.classList.toggle('down', pts.size > 0);
   }
+  function clearPadTimers() {
+    if (tapTimer) { clearTimeout(tapTimer); tapTimer = 0; }
+    if (dragTimer) { clearTimeout(dragTimer); dragTimer = 0; }
+  }
+  function tapPress() {
+    clearPadTimers();
+    sendButton(0x01, false);
+    sendButton(0x01, true);
+    tapTimer = setTimeout(() => {
+      tapTimer = 0;
+      sendButton(0x01, false);
+    }, TAP_HOLD_MS);
+  }
+  function tapRelease() {
+    clearPadTimers();
+    sendButton(0x01, false);
+  }
+  // Focus lost, page hidden, pad hidden or view switched: drop the gesture and let go.
+  function abortPad() {
+    clearPadTimers();
+    if (pts.size) {
+      ignoreTap = true;
+      endGesture();
+    }
+    releaseHeld();
+  }
   function endGesture() {
     const dt = Date.now() - started;
     const tap = travel < TAP_PX && dt < TAP_MS && !didScroll && !ignoreTap && !didMove;
-    if (maxPts <= 1 && tap && !holdDrag) {
-      sendClick(0x01);
-      lastTap = Date.now();
-    } else if (maxPts >= 2 && tap) {
-      sendClick(0x02);
+    if (maxPts <= 1 && tap) {
+      tapPress();
+    } else {
+      tapRelease();
+      if (maxPts >= 2 && tap && !holdDrag) sendClick(0x02);
     }
     holdDrag = false;
     pad.classList.remove('dragging');
@@ -3024,11 +3411,18 @@
       didScroll = false;
       ignoreTap = false;
       didMove = false;
-      if (Date.now() - lastTap < DBL_MS && button === 0) {
-        holdDrag = true;
-        pad.classList.add('dragging');
-        sendClick(0x01);
+      if (tapTimer && button === 0) {
+        clearPadTimers();
+        dragTimer = setTimeout(() => {
+          dragTimer = 0;
+          holdDrag = true;
+          pad.classList.add('dragging');
+        }, DRAG_HOLD_MS);
+      } else {
+        tapRelease();
       }
+    } else if (dragTimer) {
+      tapRelease();
     }
     if (pointerType === 'mouse' && button === 2) {
       sendClick(0x02);
@@ -3036,6 +3430,10 @@
     }
     if (pointerType === 'mouse' && button === 1) {
       sendClick(0x04);
+      ignoreTap = true;
+    }
+    if (pointerType === 'mouse' && button > 2) {
+      sendClick(MOUSE_BTN[button] || 0);
       ignoreTap = true;
     }
     pts.set(id, { x, y });
@@ -3055,16 +3453,21 @@
       const mx = x - last.x, my = y - last.y;
       // Keep last pinned until this is a drag so slow sub-pixel moves accumulate
       // in sendMove instead of being thrown away each event.
-      if (isDrag() && (mx || my)) {
+      if ((holdDrag || isDrag()) && (mx || my)) {
+        if (dragTimer) tapRelease();
         sendMove(mx, my);
         last = { x, y };
         didMove = true;
       }
     } else if (pts.size >= 2) {
       const ay = avgY();
-      const sdy = (ay - lastAvgY) / SCROLL_DIV;
-      lastAvgY = ay;
-      if (Math.abs(sdy) >= 1) { didScroll = true; sendScroll(0, sdy); }
+      // Advance only by what was sent so slow scrolls add up.
+      const sdy = Math.trunc((ay - lastAvgY) / SCROLL_DIV);
+      if (sdy) {
+        lastAvgY += sdy * SCROLL_DIV;
+        didScroll = true;
+        sendScroll(0, sdy);
+      }
     }
     paintFingers();
   }
@@ -3079,6 +3482,11 @@
       if (pts.size >= 2) lastAvgY = avgY();
       paintFingers();
     }
+  }
+
+  function padCancel(id) {
+    ignoreTap = true;
+    padUp(id);
   }
 
   // iOS Safari: pointer capture / long-press cancels slow finger tracking.
@@ -3097,7 +3505,10 @@
       for (const t of e.changedTouches) padUp(t.identifier);
     };
     pad.addEventListener('touchend', touchUp, { passive: false });
-    pad.addEventListener('touchcancel', touchUp, { passive: false });
+    pad.addEventListener('touchcancel', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) padCancel(t.identifier);
+    }, { passive: false });
   } else {
     pad.addEventListener('pointerdown', (e) => {
       if (capturing) return;
@@ -3110,12 +3521,38 @@
     });
     function up(e) { padUp(e.pointerId); }
     pad.addEventListener('pointerup', up);
-    pad.addEventListener('pointercancel', up);
+    pad.addEventListener('pointercancel', (e) => padCancel(e.pointerId));
   }
   pad.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Keep mouse back / forward from navigating this page.
+  for (const type of ['mousedown', 'mouseup', 'auxclick']) {
+    pad.addEventListener(type, (e) => { if (e.button > 2) e.preventDefault(); });
+  }
+  window.addEventListener('blur', () => {
+    abortPad();
+    liveMod = 0;
+    physShift.clear();
+    paintShiftLayer();
+  });
+  window.addEventListener('pagehide', abortPad);
+  document.addEventListener('visibilitychange', () => { if (!pageVisible()) abortPad(); });
+
+  const WHEEL_DIV = 40;
+  let wheelX = 0, wheelY = 0;
   pad.addEventListener('wheel', (e) => {
     e.preventDefault();
-    sendScroll(e.deltaX / 40, e.deltaY / 40);
+    const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
+    let dx = e.deltaX * unit, dy = e.deltaY * unit;
+    // Browsers turn Shift + wheel sideways. In Capture the target has Shift too.
+    if (capturing && e.shiftKey && !dy) { dy = dx; dx = 0; }
+    wheelX += dx / WHEEL_DIV;
+    wheelY += dy / WHEEL_DIV;
+    const ix = Math.trunc(wheelX), iy = Math.trunc(wheelY);
+    if (!ix && !iy) return;
+    wheelX -= ix;
+    wheelY -= iy;
+    // HID wheel: + is up, pan: + is right. DOM deltaY: + is down.
+    sendScroll(ix, -iy);
   }, { passive: false });
 
   /* ---- VM-console style input capture (desktop only) ---- */
@@ -3135,6 +3572,15 @@
     PrintScreen: 0x46, ScrollLock: 0x47, Pause: 0x48,
     Insert: 0x49, Home: 0x4A, PageUp: 0x4B, Delete: 0x4C, End: 0x4D, PageDown: 0x4E,
     ArrowRight: 0x4F, ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52,
+    NumLock: 0x53, NumpadDivide: 0x54, NumpadMultiply: 0x55, NumpadSubtract: 0x56,
+    NumpadAdd: 0x57, NumpadEnter: 0x58, Numpad1: 0x59, Numpad2: 0x5A, Numpad3: 0x5B,
+    Numpad4: 0x5C, Numpad5: 0x5D, Numpad6: 0x5E, Numpad7: 0x5F, Numpad8: 0x60,
+    Numpad9: 0x61, Numpad0: 0x62, NumpadDecimal: 0x63, NumpadEqual: 0x67, NumpadComma: 0x85,
+    IntlBackslash: 0x64, ContextMenu: 0x65,
+    F13: 0x68, F14: 0x69, F15: 0x6A, F16: 0x6B, F17: 0x6C, F18: 0x6D,
+    F19: 0x6E, F20: 0x6F, F21: 0x70, F22: 0x71, F23: 0x72, F24: 0x73,
+    IntlRo: 0x87, KanaMode: 0x88, IntlYen: 0x89, Convert: 0x8A, NonConvert: 0x8B,
+    Lang1: 0x90, Lang2: 0x91,
   };
   const CODE_MEDIA = {
     MediaPlayPause: 0x01,
@@ -3148,17 +3594,19 @@
     MediaRewind: 0x09,
   };
   const MOD_BIT = {
-    ControlLeft: 1, ControlRight: 1, ShiftLeft: 2, ShiftRight: 2,
-    AltLeft: 4, AltRight: 4, MetaLeft: 8, MetaRight: 8,
+    ControlLeft: 0x01, ShiftLeft: 0x02, AltLeft: 0x04, MetaLeft: 0x08,
+    ControlRight: 0x10, ShiftRight: 0x20, AltRight: 0x40, MetaRight: 0x80,
   };
+  // The on-screen keys only know the left-hand bits.
+  const modUi = (bit) => (bit > 0x0f ? bit >> 4 : bit);
   const isDesktop = !ios && matchMedia('(pointer: fine)').matches
     && 'requestPointerLock' in Element.prototype;
 
   function paintPhysicalKey(e, down) {
     if (e.repeat) return;
     if (MOD_BIT[e.code]) {
-      highlightMod(MOD_BIT[e.code], down);
-      if (MOD_BIT[e.code] === 2) {
+      highlightMod(modUi(MOD_BIT[e.code]), down);
+      if (modUi(MOD_BIT[e.code]) === 2) {
         if (down) physShift.add(e.code);
         else physShift.delete(e.code);
         paintShiftLayer();
@@ -3175,6 +3623,24 @@
 
   let capturing = false;
   let liveMod = 0;
+  // Boot-strict and pre-PIN firmware have no status characteristic. Boot-strict drops
+  // the right-hand bits, so send those as left there.
+  function wireMods() {
+    return statusChar ? liveMod : (liveMod | (liveMod >> 4)) & 0x0f;
+  }
+  function setLiveMod(mask) {
+    liveMod = mask;
+    sendLiveMods(wireMods());
+  }
+  // A keyup can go missing (OS shortcut, focus change). Meta is left out: its flag
+  // is unreliable on some Linux setups, and blur clears it anyway.
+  function dropStaleMods(e) {
+    let keep = 0x88;
+    if (e.ctrlKey) keep |= 0x11;
+    if (e.shiftKey) keep |= 0x22;
+    if (e.altKey || e.getModifierState('AltGraph')) keep |= 0x44;
+    if (liveMod & ~keep) setLiveMod(liveMod & keep);
+  }
 
   function onCapturedKeyDown(e) {
     if (!capturing) return;
@@ -3185,13 +3651,22 @@
       return;
     }
     if (MOD_BIT[e.code]) {
-      liveMod |= MOD_BIT[e.code];
-      highlightMod(MOD_BIT[e.code], true);
+      const bit = MOD_BIT[e.code];
+      let next = liveMod | bit;
+      // Windows reports AltGr as a made-up left Ctrl plus right Alt.
+      if (e.getModifierState('AltGraph') || e.key === 'AltGraph') {
+        if (bit === 0x01) return;
+        if (bit === 0x40) next &= ~0x01;
+      }
+      setLiveMod(next);
+      highlightMod(modUi(bit), true);
       return;
     }
+    dropStaleMods(e);
     const hid = CODE_HID[e.code];
     if (hid) {
-      sendKey(hid, liveMod);
+      // Modifiers go in the key frame too: boot-strict ignores the live command.
+      sendKeyRaw(hid, wireMods());
       highlightHid(hid, true);
       return;
     }
@@ -3207,8 +3682,8 @@
     e.stopPropagation();
     if (e.code === 'Escape') return;
     if (MOD_BIT[e.code]) {
-      liveMod &= ~MOD_BIT[e.code];
-      highlightMod(MOD_BIT[e.code], false);
+      setLiveMod(liveMod & ~MOD_BIT[e.code]);
+      highlightMod(modUi(MOD_BIT[e.code]), false);
       return;
     }
     const hid = CODE_HID[e.code];
@@ -3226,7 +3701,13 @@
   function onCapturedMouseDown(e) {
     if (!capturing) return;
     e.preventDefault();
-    sendClick(e.button === 2 ? 0x02 : e.button === 1 ? 0x04 : 0x01);
+    dropStaleMods(e);
+    if (MOUSE_BTN[e.button]) sendButton(MOUSE_BTN[e.button], true);
+  }
+  function onCapturedMouseUp(e) {
+    if (!capturing) return;
+    e.preventDefault();
+    if (MOUSE_BTN[e.button]) sendButton(MOUSE_BTN[e.button], false);
   }
 
   const padHint = pad.querySelector('.pad-hint');
@@ -3236,6 +3717,8 @@
     if (!capturing) return;
     capturing = false;
     liveMod = 0;
+    releaseHeld();
+    if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
     physShift.clear();
     paintShiftLayer();
     clearKeyPressed();
@@ -3243,6 +3726,7 @@
     window.removeEventListener('keyup', onCapturedKeyUp, true);
     pad.removeEventListener('mousemove', onCapturedMouseMove);
     pad.removeEventListener('mousedown', onCapturedMouseDown);
+    window.removeEventListener('mouseup', onCapturedMouseUp);
     btnCapture.classList.remove('on');
     btnCapture.textContent = 'Capture';
     warnText.classList.remove('show');
@@ -3254,7 +3738,7 @@
 
   async function enterCapture() {
     if (capturing) { exitCapture(); return; }
-    if (!connected || !hidReady) { setStatus('error', hidReady ? 'connect first' : 'unlock first'); return; }
+    if (!connected || !hidReady) { setStatus('error', connected ? 'unlock first' : 'connect first'); return; }
     try {
       await pad.requestFullscreen({ navigationUI: 'hide' });
     } catch (_) {
@@ -3269,8 +3753,14 @@
         return;
       }
     }
+    abortPad();
     capturing = true;
     liveMod = 0;
+    // Also catch Win, Alt+Tab and similar. Escape stays out of the list: it is the way out.
+    if (navigator.keyboard && navigator.keyboard.lock) {
+      navigator.keyboard.lock([...Object.keys(CODE_HID), ...Object.keys(MOD_BIT)]
+        .filter((c) => c !== 'Escape')).catch(() => {});
+    }
     btnCapture.classList.add('on');
     btnCapture.textContent = 'Capturing…';
     if (padHint) {
@@ -3282,6 +3772,7 @@
     window.addEventListener('keyup', onCapturedKeyUp, true);
     pad.addEventListener('mousemove', onCapturedMouseMove);
     pad.addEventListener('mousedown', onCapturedMouseDown);
+    window.addEventListener('mouseup', onCapturedMouseUp);
   }
 
   document.addEventListener('pointerlockchange', () => {
@@ -3458,7 +3949,10 @@
       if (repeat) {
         wait = setTimeout(() => {
           wait = 0;
-          tick = setInterval(fire, rate);
+          tick = setInterval(() => {
+            if (!hidReady) { stop(); return; }
+            fire();
+          }, rate);
         }, delay);
       }
     };
@@ -3518,6 +4012,7 @@
   function setRemoteMode(on, persist) {
     remoteOn = !!on;
     if (remoteOn && capturing) exitCapture();
+    abortPad();
     stopRemoteRepeats();
     document.body.classList.toggle('remote-mode', remoteOn);
     remoteEl.hidden = !remoteOn;
@@ -3560,7 +4055,7 @@
     showBleHelp();
     if (!connected) {
       canReconnect = false;
-      devName.textContent = 'tap to connect';
+      paintIdle();
     }
   }
   if (!ios) refreshBleBanner();
