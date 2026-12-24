@@ -144,14 +144,17 @@
     .btn.on { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
     .btn:disabled { opacity: .45; cursor: not-allowed; }
 
-    @media (max-width: 560px) {
+    /* Two stacked rows until everything truly fits on one. On one row at
+       561-760px, Connect was squeezed to nothing under "Hide trackpad"; an
+       iPhone reaches those widths when Safari is zoomed out. */
+    @media (max-width: 820px) {
       .bar {
-        flex-wrap: wrap;
+        flex-direction: column;
         gap: 6px;
         align-items: stretch;
       }
       .bar-lead {
-        flex: 1 1 100%;
+        flex: none;
       }
       .status {
         flex: 1;
@@ -173,11 +176,14 @@
         line-height: 1.2;
       }
       .bar-btns {
-        flex: 1 1 100%;
+        flex: none;
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
       }
+      .bar-btns .btn { flex: 1 1 auto; }
+    }
+    @media (max-width: 560px) {
       .bar-btns .btn {
         flex: 1 1 calc(50% - 3px);
         min-width: 0;
@@ -4040,7 +4046,7 @@
       unsupported.textContent = 'Web Bluetooth needs HTTPS (use serve.py locally, or a hosted HTTPS URL).';
     } else if (ios) {
       unsupported.innerHTML =
-        'Safari has no native Web Bluetooth. Tap <b>aA</b> (left of the URL) → Manage Extensions → enable <b>beacio</b> → Allow, then tap the status.';
+        'Safari has no native Web Bluetooth. Tap <b>aA</b> (left of the URL) → Manage Extensions → enable <b>beacio</b> → Allow, then tap <b>Connect</b>.';
     } else {
       unsupported.textContent = 'This browser has no Web Bluetooth. Use Chrome/Edge (desktop or Android).';
     }
